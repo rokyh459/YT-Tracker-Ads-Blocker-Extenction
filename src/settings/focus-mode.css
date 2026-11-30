@@ -1,0 +1,90 @@
+/* ─── Focus Mode ────────────────────────────────────────────────────────────
+ *
+ * Strips a watch page down to the video and nothing else: no masthead, no
+ * guide rail, no metadata, no description, no comments, no suggestions.
+ *
+ * Ships inside release/content.css, which the manifest declares as a
+ * document_start content-script stylesheet — so these rules are loaded before
+ * the page's first paint. Turning focus mode on is then a single attribute
+ * write on <html> (see applyFocusModeState in shared/focus-mode.js), an
+ * element that already exists at document_start and that YouTube never
+ * rebuilds. That is what keeps a hard reload from flashing the whole page
+ * chrome in before we hide it.
+ *
+ * Why the attribute is only set on /watch: focus mode is meaningless on the
+ * home feed, and hiding the masthead there would leave the user with no way to
+ * navigate. The gate lives in JS rather than CSS because `location.pathname`
+ * is readable synchronously at document_start, whereas the DOM markers that
+ * distinguish a watch page (ytd-watch-flexy) are not there yet.
+ *
+ * These rules only ever HIDE things. The video is left exactly as YouTube
+ * sized and positioned it — see section 3.
+ *
+ * Nothing here touches the extension's own UI either. The toggle button,
+ * sidebar and modals sit at z-index 2147483646+, so the user always keeps a
+ * visible way back out even with every YouTube control hidden.
+ */
+
+/* ─── 1. Hide the page chrome ─────────────────────────────────────────────── */
+
+/* Top bar. #masthead-container is the sticky wrapper; ytd-masthead is the bar
+   itself. Both are listed because YouTube has shipped layouts where the
+   wrapper is absent. */
+html[data-ytt-focus] #masthead-container,
+html[data-ytt-focus] ytd-masthead,
+/* Left navigation — the full drawer and the collapsed icon rail. */
+html[data-ytt-focus] tp-yt-app-drawer#guide,
+html[data-ytt-focus] #guide,
+html[data-ytt-focus] ytd-mini-guide-renderer,
+html[data-ytt-focus] #mini-guide,
+/* Everything below the player: title, channel row, description, comments. */
+html[data-ytt-focus] ytd-watch-flexy #below,
+html[data-ytt-focus] ytd-watch-metadata,
+html[data-ytt-focus] ytd-comments,
+html[data-ytt-focus] #comments,
+/* Suggestions column and live chat. */
+html[data-ytt-focus] ytd-watch-flexy #secondary,
+html[data-ytt-focus] ytd-watch-flexy #secondary-inner,
+html[data-ytt-focus] ytd-watch-next-secondary-results-renderer,
+html[data-ytt-focus] ytd-live-chat-frame#chat,
+/* Merch / ticker / donation shelves that render as siblings of the player. */
+html[data-ytt-focus] ytd-merch-shelf-renderer,
+html[data-ytt-focus] ytd-donation-shelf-renderer,
+/* Miscellaneous page furniture. */
+html[data-ytt-focus] #footer,
+html[data-ytt-focus] ytd-watch-flexy #chips-wrapper,
+html[data-ytt-focus] tp-yt-paper-toast,
+html[data-ytt-focus] ytd-banner-promo-renderer {
+  display: none !important;
+}
+
+/* ─── 2. The space the hidden chrome reserved is deliberately NOT reclaimed ──
+ *
+ * YouTube offsets the page manager by the masthead height and the watch layout
+ * by the mini-guide width. Those offsets are left in place on purpose, so the
+ * player stays at exactly the coordinates it already occupied — the masthead
+ * simply vanishes and leaves an empty band behind it.
+ *
+ * An earlier version zeroed --ytd-masthead-height / --ytd-mini-guide-width and
+ * the page-manager margins to close that gap. Do not reintroduce it: it made
+ * the video jump upwards the instant the bar disappeared, which is exactly the
+ * kind of movement this mode is supposed to avoid. A little empty space costs
+ * nothing; a moving video defeats the point.
+ *
+ * The page background and overflow are untouched for the same reason — both
+ * would shift or restyle the surround the user asked us to leave alone.
+ */
+
+/* ─── 3. The player itself is deliberately untouched ─────────────────────────
+ *
+ * Focus Mode removes the surroundings; it is not a zoom. The video keeps the
+ * exact size, aspect and position YouTube gave it, and every player control
+ * keeps working normally.
+ *
+ * An earlier version pinned #movie_player to the viewport with
+ * position: fixed / 100vw / 100vh. Do not reintroduce that. YouTube writes
+ * inline width/height onto the <video> and its control bar from JS, so forcing
+ * a different box means fighting the player for layout — and it turns a
+ * "hide the clutter" toggle into a fullscreen toggle, which is what the native
+ * fullscreen and theater buttons are already for.
+ */
