@@ -25,13 +25,14 @@ let backupSettings = {
   reminderUnit: "hours",
 };
 let retentionSettings = {
-  duration: 7,
+  duration: -1, // unlimited
 };
 let dislikeCountSettings = { enabled: true };
 let opacitySettings = { enabled: false, value: 0.5 };
 let smartFullscreenSettings = { enabled: true };
 let hideSuggestionsSettings = { enabled: false };
 let focusModeSettings = { enabled: false };
+let adBlockSettings = { enabled: true };
 let keybindSettings = {
   toggleSidebar: "Alt+S",
   toggleFloating: "Alt+F",
@@ -45,6 +46,11 @@ let keybindSettings = {
   navBackup: "Alt+R",
   navSettings: "Alt+T",
   navShortcuts: "Alt+Y",
+  navBrowse: "Alt+G",
+  navSubscriptions: "Alt+J",
+  navPlaylists: "Alt+L",
+  navPlayer: "Alt+P",
+  openMenu: "Alt+M",
   manualBackup: "Alt+I",
   toggleOpacity: "Alt+U",
 };
@@ -71,6 +77,7 @@ const loadPromise = new Promise((resolve) => {
       "ytt_suggestions_settings",
       "ytt_focus_settings",
       "ytt_keybind_settings",
+      "ytt_adblock_settings",
     ],
     (data) => {
       if (data.ytt_smart_fullscreen_settings)
@@ -90,6 +97,9 @@ const loadPromise = new Promise((resolve) => {
         hideSuggestionsSettings = { ...hideSuggestionsSettings, ...data.ytt_suggestions_settings };
       if (data.ytt_focus_settings)
         focusModeSettings = { ...focusModeSettings, ...data.ytt_focus_settings };
+      if (data.ytt_adblock_settings)
+        adBlockSettings = { ...adBlockSettings, ...data.ytt_adblock_settings };
+      applyAdBlockRules(adBlockSettings.enabled);
 
       // Watch for storage changes to keep background memory in sync with UI
       chrome.storage.onChanged.addListener((changes, area) => {
@@ -117,6 +127,10 @@ const loadPromise = new Promise((resolve) => {
           hideSuggestionsSettings = changes.ytt_suggestions_settings.newValue;
         if (changes.ytt_focus_settings)
           focusModeSettings = changes.ytt_focus_settings.newValue;
+        if (changes.ytt_adblock_settings) {
+          adBlockSettings = { enabled: true, ...changes.ytt_adblock_settings.newValue };
+          applyAdBlockRules(adBlockSettings.enabled);
+        }
       });
 
       // Enforce retention policy on load
@@ -156,6 +170,43 @@ const loadPromise = new Promise((resolve) => {
     },
   );
 });
+
+// === Ad Blocker: network layer ===
+// Blocks YouTube's ad and ad-measurement requests, only when they come from
+// youtube.com, so ads on other sites are left alone. The page-side layers live
+// in src/ad-blocker/.
+const ADBLOCK_RULE_IDS = [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009];
+const ADBLOCK_FILTERS = [
+  "||youtube.com/api/stats/ads",
+  "||youtube.com/pagead/",
+  "||youtube.com/ptracking",
+  "||youtube-nocookie.com/api/stats/ads",
+  "||youtube-nocookie.com/pagead/",
+  "||youtube.com/get_midroll_",
+  "||doubleclick.net^",
+  "||googlesyndication.com^",
+  "||googleadservices.com^",
+];
+function applyAdBlockRules(enabled) {
+  chrome.declarativeNetRequest
+    ?.updateDynamicRules({
+      removeRuleIds: ADBLOCK_RULE_IDS,
+      addRules: enabled
+        ? ADBLOCK_FILTERS.map((urlFilter, i) => ({
+            id: ADBLOCK_RULE_IDS[i],
+            priority: 1,
+            action: { type: "block" },
+            condition: {
+              urlFilter,
+              // Includes subdomains: www, m, music, and embeds on other sites
+              // (their requests come from the youtube.com frame).
+              initiatorDomains: ["youtube.com", "youtube-nocookie.com"],
+            },
+          }))
+        : [],
+    })
+    .catch((e) => console.warn("BG: ad block rules failed:", e));
+}
 
 function cleanupOldHistory(history, days) {
   if (days === -1) return history; // Unlimited
@@ -225,10 +276,19 @@ runtime.onMessage.addListener((request, sender, sendResponse) => {
             }
           }
 
+          // The background player's hidden page can't always read the
+          // channel; the player knows it from where the video was picked.
+          if (!request.channelName && typeof playingVideo !== "undefined" && playingVideo?.id === request.videoId) {
+            request.channelName = playingVideo.channel || "";
+          }
           handleWatchTimeReport(request);
           safeResponse({ success: true, otherPlayingTabId });
         } else if (request.action.startsWith("PLAYER_")) {
           safeResponse(await handlePlayerMessage(request, sender));
+        } else if (request.action.startsWith("PLAYLIST_")) {
+          safeResponse(await handlePlaylistMessage(request));
+        } else if (request.action.startsWith("GITHUB_")) {
+          safeResponse(await handleGithubMessage(request));
         } else if (request.action === "SAVE_SETTINGS") {
           handleSettingsUpdate(request);
           safeResponse({ success: true });
@@ -371,6 +431,7 @@ function handleDeleteVideo(uid) {
     }
   });
   storage.local.set({ ytt_history: allHistory });
+  githubSyncNoteDeleted(uid); // so it's deleted on the other devices too
 
   // Tell every tab to blacklist the uid (so the tab actually playing it stops
   // reporting) and push the pruned history so open sidebars update instantly.
@@ -407,6 +468,7 @@ function handleClearHistory() {
     },
   };
   storage.local.set({ ytt_history: allHistory });
+  githubSyncNoteCleared(); // so it's cleared on the other devices too
 }
 
 function handleWatchTimeReport(data) {
@@ -518,6 +580,12 @@ function handleWatchTimeReport(data) {
  * Sends the current history to all open YouTube tabs for instant UI syncing.
  */
 function broadcastHistoryToTabs() {
+  // The popup isn't a tab: while it's open (its player port is connected),
+  // send it the same live update, or its timers only move when history is
+  // saved (every 5s at most).
+  if (typeof popupPage !== "undefined" && popupPage) {
+    runtime.sendMessage({ action: "HISTORY_UPDATE", allHistory }).catch(() => {});
+  }
   tabs.query({ url: "*://*.youtube.com/*" }, (allTabs) => {
     allTabs.forEach((tab) => {
       // Don't send if we don't have permission for this tab
@@ -583,9 +651,12 @@ function saveHistoryNow() {
       smartFullscreenSettings,
       hideSuggestionsSettings,
       focusModeSettings,
+      adBlockSettings,
       keybindSettings
   };
-  broadcastFailsafeSync(liveBackup);
+  playlistsForBackup()
+    .then((playlists) => broadcastFailsafeSync({ ...liveBackup, playlists }))
+    .catch(() => broadcastFailsafeSync(liveBackup));
 }
 
 function handleSettingsUpdate(data) {
@@ -617,6 +688,9 @@ function handleSettingsUpdate(data) {
   } else if (data.type === "focus") {
     focusModeSettings = data.settings;
     storage.local.set({ ytt_focus_settings: focusModeSettings });
+  } else if (data.type === "adblock") {
+    adBlockSettings = data.settings;
+    storage.local.set({ ytt_adblock_settings: adBlockSettings });
   }
 }
 
@@ -717,6 +791,9 @@ async function createBackup() {
         "ytt_suggestions_settings",
         "ytt_focus_settings",
         "ytt_keybind_settings",
+        "ytt_adblock_settings",
+        "ytt_toggle_pos",
+        "ytt_sidebar_width",
       ],
       (res) => resolve(res),
     );
@@ -737,14 +814,25 @@ async function createBackup() {
     hideSuggestionsSettings:
       storageData.ytt_suggestions_settings || hideSuggestionsSettings,
     focusModeSettings: storageData.ytt_focus_settings || focusModeSettings,
+    adBlockSettings: storageData.ytt_adblock_settings || adBlockSettings,
     keybindSettings: storageData.ytt_keybind_settings || keybindSettings,
+    playlists: await playlistsForBackup(),
+    // Which part of allHistory came from other devices through GitHub sync,
+    // so a restore can tell this device's own time from theirs.
+    syncRemote: await githubSyncRemoteForBackup(),
+    // Where the toggle button sits and how wide the sheet is.
+    uiLayout: {
+      ytt_toggle_pos: storageData.ytt_toggle_pos || null,
+      ytt_sidebar_width: storageData.ytt_sidebar_width || null,
+    },
   };
   try {
     await self.yttDB.addBackup(data);
     console.log("Background: Backup created successfully.");
 
-    // Trigger failsafe sync to YouTube tabs (survives extension removal)
-    broadcastFailsafeSync(data);
+    // Trigger failsafe sync to YouTube tabs (survives extension removal).
+    // syncRemote stays out: page localStorage is small.
+    broadcastFailsafeSync({ ...data, syncRemote: undefined });
 
     // Purge old backups based on settings
     if (backupSettings.maxBackups) {
@@ -799,7 +887,7 @@ async function handleImportBackup(data) {
         reminderUnit: "hours",
       };
     retentionSettings = data.retentionSettings ||
-      data.ytt_retention_settings || { duration: 7 };
+      data.ytt_retention_settings || { duration: -1 };
     dislikeCountSettings = data.dislikeCountSettings ||
       data.ytt_dislike_settings || { enabled: true };
     opacitySettings = data.opacitySettings ||
@@ -810,6 +898,8 @@ async function handleImportBackup(data) {
       data.ytt_suggestions_settings || { enabled: false };
     focusModeSettings = data.focusModeSettings ||
       data.ytt_focus_settings || { enabled: false };
+    adBlockSettings = data.adBlockSettings ||
+      data.ytt_adblock_settings || { enabled: true };
     // Merged, not replaced. A backup only carries the keybinds that existed
     // when it was taken, so restoring an older one used to silently delete
     // every shortcut added since — the action would then render as "None" in
@@ -833,6 +923,7 @@ async function handleImportBackup(data) {
       ytt_smart_fullscreen_settings: smartFullscreenSettings,
       ytt_suggestions_settings: hideSuggestionsSettings,
       ytt_focus_settings: focusModeSettings,
+      ytt_adblock_settings: adBlockSettings,
       ytt_keybind_settings: keybindSettings,
     };
 
@@ -842,6 +933,16 @@ async function handleImportBackup(data) {
         else resolve();
       });
     });
+
+    await restorePlaylistsFromBackup(data);
+    await githubSyncAfterImport(data.syncRemote);
+    if (data.uiLayout) {
+      const layout = {};
+      for (const key of ["ytt_toggle_pos", "ytt_sidebar_width"]) {
+        if (data.uiLayout[key] != null) layout[key] = data.uiLayout[key];
+      }
+      if (Object.keys(layout).length) await storage.local.set(layout);
+    }
 
     // Refresh alarms
     scheduleAlarms();
@@ -861,6 +962,7 @@ async function handleImportBackup(data) {
         ytt_smart_fullscreen_settings: smartFullscreenSettings,
         ytt_suggestions_settings: hideSuggestionsSettings,
         ytt_focus_settings: focusModeSettings,
+        ytt_adblock_settings: adBlockSettings,
         ytt_keybind_settings: keybindSettings,
       },
     };

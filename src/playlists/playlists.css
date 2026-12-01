@@ -1,0 +1,163 @@
+/* === Playlists: picker dialog, prompt, and the buttons on YouTube pages === */
+
+/* Dialogs (built on the sheet's .stats-modal) */
+.ytt-pl-dialog { text-align: left; padding: 22px; max-width: 380px; }
+.ytt-pl-dialog .stats-modal-title { margin: 0; font-size: 18px; text-align: left; }
+.ytt-pl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ytt-pl-x {
+  background: var(--stats-btn-bg); border: 1px solid var(--stats-border); color: var(--stats-text-secondary);
+  width: 32px; height: 32px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.ytt-pl-x:hover { color: var(--stats-text-primary); background: var(--stats-btn-hover); }
+.ytt-pl-sub {
+  margin: 6px 0 14px; color: var(--stats-text-secondary); font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ytt-pl-input {
+  width: 100%; box-sizing: border-box; padding: 11px 14px; border-radius: 10px; font: inherit; font-size: 14px;
+  background: var(--stats-btn-bg); color: var(--stats-text-primary); border: 1px solid var(--stats-border); outline: none;
+}
+.ytt-pl-input:focus { border-color: var(--stats-primary); }
+.ytt-pl-prompt .ytt-pl-input { margin: 16px 0 4px; }
+.ytt-pl-prompt .stats-modal-actions { margin-top: 18px; }
+.ytt-pl-check-row {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px;
+  color: var(--stats-text-secondary); cursor: pointer;
+}
+.ytt-pl-check-row input { accent-color: var(--stats-primary); width: 16px; height: 16px; }
+
+.ytt-pl-hide { display: none !important; }
+
+/* The picker */
+.ytt-pl-picker { max-width: 400px; padding: 20px 20px 16px; }
+/* The video being saved */
+.ytt-pl-video {
+  display: flex; align-items: flex-start; gap: 12px; margin: 14px 0 12px; padding: 10px;
+  border-radius: 14px; background: var(--stats-btn-bg); border: 1px solid var(--stats-border);
+}
+.ytt-pl-video img {
+  width: 112px; height: 63px; border-radius: 10px; object-fit: cover; flex-shrink: 0; display: block;
+  background: var(--stats-thumb-bg); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.ytt-pl-video-text { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; flex: 1; min-height: 63px; }
+.ytt-pl-video-title {
+  font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--stats-text-primary);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* Third line: channel on the left, the status pill on the right */
+.ytt-pl-video-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; }
+.ytt-pl-video-sub { flex: 1; min-width: 0; font-size: 12px; color: var(--stats-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ytt-pl-filter { margin-bottom: 8px; padding: 9px 12px; font-size: 13px; }
+
+/* The list scrolls inside a positioned box that holds the glass scrollbar.
+   Rows keep their full width (nothing clipped at the edges). */
+.ytt-pl-scroll { position: relative; }
+.ytt-pl-options {
+  list-style: none; margin: 0; padding: 0 10px 0 2px; max-height: 260px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ytt-pl-option {
+  display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; cursor: pointer;
+  color: var(--stats-text-primary); font-size: 14px; outline: none; transition: background 0.15s;
+}
+.ytt-pl-option:hover, .ytt-pl-option:focus-visible { background: var(--stats-chart-bar-bg); }
+.ytt-pl-option.on { background: var(--stats-card-accent-bg); }
+.ytt-pl-option.busy { opacity: 0.55; pointer-events: none; }
+.ytt-pl-art {
+  width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--stats-btn-bg); color: var(--stats-text-secondary);
+}
+.ytt-pl-art img { width: 100%; height: 100%; object-fit: cover; }
+.ytt-pl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ytt-pl-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ytt-pl-count { font-size: 12px; color: var(--stats-text-secondary); }
+.ytt-pl-state {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+  color: var(--stats-primary); opacity: 0; transform: translateX(4px); transition: opacity 0.2s, transform 0.2s;
+}
+.ytt-pl-state.show { opacity: 1; transform: none; }
+.ytt-pl-box {
+  width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--stats-border); flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; color: transparent; box-sizing: border-box;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.ytt-pl-option.on .ytt-pl-box { background: var(--stats-primary); border-color: var(--stats-primary); color: #fff; transform: scale(1.05); }
+.ytt-pl-empty { list-style: none; padding: 18px 8px; text-align: center; color: var(--stats-text-secondary); font-size: 13px; }
+
+/* Footer: "New playlist" and Done; naming a playlist happens in place. */
+.ytt-pl-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--stats-border); min-height: 42px;
+}
+.ytt-pl-new-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 10px;
+  border-radius: 10px; border: 1px dashed var(--stats-border); background: transparent; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--stats-text-primary);
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.ytt-pl-new-btn:hover, .ytt-pl-new-btn:focus-visible {
+  border-color: var(--stats-primary); color: var(--stats-primary); background: var(--stats-card-accent-bg); outline: none;
+}
+.ytt-pl-new-btn svg { width: 16px; height: 16px; }
+.ytt-pl-new { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.ytt-pl-new .ytt-pl-input { flex: 1; min-width: 0; padding: 10px 12px; }
+.ytt-pl-new .ytt-pl-x { flex-shrink: 0; }
+.ytt-pl-picker .ytt-pl-foot .modal-btn { flex: 0 0 auto; width: auto; height: 38px; padding: 0 18px; }
+/* Where the video is saved: a small status pill */
+.ytt-pl-summary {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 1; max-width: 62%;
+  padding: 2px 8px 2px 6px; border-radius: 100px; box-sizing: border-box;
+  font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--stats-text-secondary);
+  background: var(--stats-chart-bar-bg); border: 1px solid var(--stats-border);
+}
+.ytt-pl-summary-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ytt-pl-summary-icon { display: flex; flex-shrink: 0; }
+.ytt-pl-summary-icon svg { width: 12px; height: 12px; }
+.ytt-pl-summary.on { color: var(--stats-primary); background: var(--stats-card-accent-bg); border-color: rgba(255, 0, 51, 0.25); }
+
+/* Thumbnail hover button on YouTube */
+.ytt-pl-thumb-btn {
+  /* Fixed above the page (top/left set from the hovered thumbnail), over
+     YouTube's hover preview too; below the extension's own dialogs. */
+  position: fixed; top: 0; left: 0; z-index: 2147483000;
+  width: 32px; height: 32px; border-radius: 8px; border: none; cursor: pointer;
+  background: rgba(0, 0, 0, 0.78); color: #fff; display: flex; align-items: center; justify-content: center;
+  opacity: 0; transform: scale(0.9); transition: opacity 0.15s, transform 0.15s, background 0.15s;
+}
+.ytt-pl-thumb-btn.show { opacity: 1; transform: scale(1); }
+/* Inside YouTube's hover preview: placed by CSS, over the playing video. */
+.ytt-pl-thumb-btn.inside { position: absolute; top: 8px; left: 8px; z-index: 1000; }
+.ytt-pl-thumb-btn:hover { background: #e11d48; }
+
+/* Buttons on the watch page and playlist pages */
+.ytt-pl-page-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; margin-left: 8px;
+  border-radius: 18px; border: none; cursor: pointer; flex-shrink: 0;
+  font-family: "Roboto", "Arial", sans-serif; font-size: 14px; font-weight: 500;
+  /* YouTube's own button colors. Its --yt-spec-* variables aren't defined
+     at the page root, so the two themes are spelled out (html[dark]). */
+  background: rgba(0, 0, 0, 0.05);
+  color: #0f0f0f;
+}
+.ytt-pl-page-btn:hover { background: rgba(0, 0, 0, 0.1); }
+html[dark] .ytt-pl-page-btn { background: rgba(255, 255, 255, 0.1); color: #f1f1f1; }
+html[dark] .ytt-pl-page-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.ytt-pl-page-btn:disabled { opacity: 0.6; cursor: default; }
+.ytt-pl-page-btn svg { flex-shrink: 0; }
+.ytt-pl-page-btn.compact { width: 36px; padding: 0; justify-content: center; }
+.ytt-pl-page-btn.compact span { display: none; }
+/* In the playlist panel's action row, beside loop and shuffle */
+.ytt-pl-page-btn.in-panel { height: 32px; padding: 0 12px 0 10px; margin-left: 6px; font-size: 13px; align-self: center; }
+.ytt-pl-page-btn.in-panel svg { width: 16px; height: 16px; }
+/* A mix's panel has no action row: ours, under its title */
+.ytt-pl-panel-row { display: flex; align-items: center; padding: 2px 0 10px; }
+.ytt-pl-panel-row .ytt-pl-page-btn.in-panel { margin-left: 0; }
+.ytt-pl-page-btn.floating {
+  position: fixed; left: 24px; bottom: 24px; z-index: 2000; margin: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* The sheet's history rows */
+.history-item .ytt-pl-row-btn { margin-right: 4px; }
+.history-item .ytt-pl-row-btn svg { width: 14px; height: 14px; }

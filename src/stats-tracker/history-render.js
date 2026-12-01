@@ -266,6 +266,7 @@ function createVideoItemElement(v) {
                     <span class="video-title" title="${v.title}">${v.title}</span>
                     <span class="video-channel">${v.channelName || ''}</span>
                 </div>
+                <button class="delete-video-btn ytt-pl-row-btn" title="Save to playlist">${YTT_PL_ICON.add}</button>
                 <button class="delete-video-btn" title="Remove from History">${icons.delete}</button>
             </div>
             <div class="video-meta">
@@ -295,7 +296,12 @@ function createVideoItemElement(v) {
         }
     };
 
-    const delBtn = li.querySelector('.delete-video-btn');
+    li.querySelector('.ytt-pl-row-btn').onclick = (e) => {
+        e.stopPropagation();
+        yttOpenPlaylistPicker({ id: v.id, title: v.title, channel: v.channelName || '' });
+    };
+
+    const delBtn = li.querySelector('.delete-video-btn:not(.ytt-pl-row-btn)');
     if (delBtn) {
         delBtn.onclick = (e) => {
             e.stopPropagation();

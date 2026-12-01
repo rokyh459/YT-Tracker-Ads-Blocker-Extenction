@@ -830,3 +830,54 @@
 #ytt-floating-btn:hover {
   color: #fff !important;
 }
+
+/* GitHub Sync card: every control is 38px tall with the sheet's 10px corners,
+   like the interval stepper and dropdowns. */
+#gh-sync-section .settings-text-input {
+  height: 38px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 500;
+}
+#gh-sync-section .settings-item-desc a { color: var(--stats-primary); font-weight: 600; }
+#gh-sync-section .small-action-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+#gh-sync-section .small-action-btn:disabled { opacity: 0.5; pointer-events: none; }
+#gh-sync-section [hidden] { display: none !important; }
+
+/* Repository, branch and file as one group of labelled fields */
+.gh-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; width: 100%; }
+.gh-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gh-field-wide { grid-column: 1 / -1; }
+.gh-field > span {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  color: var(--stats-text-secondary);
+}
+
+/* The account row's button sits on the right, like a toggle */
+.gh-row-action { flex-shrink: 0; margin-left: 12px; }
+.gh-row-action .small-action-btn { flex: none; height: 34px; padding: 0 14px; }
+.gh-login { color: var(--stats-text-primary); font-weight: 600; }
+
+/* Sign-in code */
+.gh-code-box { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.gh-code {
+  font-family: "Roboto Mono", monospace; font-size: 24px; font-weight: 700; letter-spacing: 4px;
+  text-align: center; padding: 12px; border-radius: 10px; user-select: all;
+  background: var(--stats-input-bg); border: 1px dashed var(--stats-input-border); color: var(--stats-text-primary);
+}
+.gh-code-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.gh-code-actions .small-action-btn, .gh-actions .small-action-btn { height: 38px; padding: 0 10px; }
+
+/* Footer: status, then three equal buttons */
+.gh-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.gh-status { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-width: 0; }
+.gh-dot {
+  width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0;
+  background: var(--stats-text-secondary);
+}
+.gh-status[data-state="ok"] .gh-dot { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15); }
+.gh-status[data-state="error"] .gh-dot { background: var(--stats-primary); box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.15); }
+.gh-status[data-state="running"] .gh-dot { background: var(--stats-primary); animation: gh-pulse 1s ease-in-out infinite; }
+@keyframes gh-pulse { 50% { opacity: 0.3; } }
+.gh-status-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gh-status-main { font-size: 13px; font-weight: 600; color: var(--stats-text-primary); word-break: break-word; }
+.gh-status[data-state="error"] .gh-status-main { color: var(--stats-primary); }
+.gh-status-sub { font-size: 12px; color: var(--stats-text-secondary); word-break: break-word; }
+.gh-status-sub:empty { display: none; }

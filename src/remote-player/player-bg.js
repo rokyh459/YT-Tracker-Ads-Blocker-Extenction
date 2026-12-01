@@ -1,17 +1,30 @@
 // === Remote Player (background) ===
-// Background audio plays in an offscreen document that frames the real YouTube
-// watch page, so it keeps going with the popup closed and no tab open. The
-// popup's inline player is the same kind of frame; when the popup closes
-// mid-video, playback moves here from the same second.
+// The player always lives here, in an offscreen document, so opening and
+// closing the popup never interrupts it. The popup's Player view shows a
+// muted copy of the same video kept in step with this one: the picture.
+// Both frames load the real YouTube watch page; player-frame.js inside them
+// reports here.
 
-const PLAYER_STATE_KEY = "ytt_player_state"; // { queue: [video], index, lastTime }
+const PLAYER_STATE_KEY = "ytt_player_state"; // { queue: [video], index, lastTime, source }
+// source: { type: "playlist", id, name } when the queue came from a playlist.
 const OFFSCREEN_URL = "offscreen/player.html";
 
 let bgPort = null;          // port from the offscreen frame's content script
 let bgStatus = null;        // its latest status
-let bgLoading = false;      // a load is in flight
-let popupStatus = null;     // latest status of the popup's inline player
-let pendingSeek = null;     // { id, time }: position to restore once the video loads
+let bgStatusAt = 0;         // when it arrived
+let bgLoading = false;      // an offscreen load is in flight
+let popupPage = null;       // port from the popup page: set while it's open
+let popupFrame = null;      // port from the popup's picture frame
+let mirrorId = null;        // video the picture frame was last told to load
+let streamSid = null;       // the picture stream being set up for the open popup
+let playingVideo = null;    // { id, title, channel } of what the background plays
+
+// Ask the background frame to stream its picture to the open popup.
+function requestStream() {
+  if (!popupPage || !bgPort) return;
+  streamSid = Math.random().toString(36).slice(2);
+  bgPort.postMessage({ cmd: "stream-start", sid: streamSid });
+}
 
 async function getPlayerState() {
   const data = await chrome.storage.session.get(PLAYER_STATE_KEY);
@@ -36,15 +49,33 @@ async function ensureOffscreen() {
   await creatingOffscreen;
 }
 
-async function playerOpen(video, startAt = 0) {
-  let url = `https://www.youtube.com/watch?v=${video.id}&ytt_frame=bg`;
-  if (startAt > 0) url += `&t=${Math.floor(startAt)}s`;
+// Watch-page URL for a player frame. The frame seeks to ytt_start itself
+// (YouTube's &t= isn't reliable) and stays paused with ytt_paused.
+function frameUrl(role, id, startAt = 0, paused = false) {
+  let url = `https://www.youtube.com/watch?v=${id}&ytt_frame=${role}`;
+  if (startAt > 2) url += `&ytt_start=${Math.floor(startAt)}`;
+  if (paused) url += "&ytt_paused=1";
+  return url;
+}
+
+async function bgOpen(video, startAt = 0) {
+  playingVideo = video;
+  // Same video already loaded: just seek, no reload.
+  if (bgPort && bgStatus?.videoId === video.id) {
+    bgPort.postMessage({ cmd: "seek", time: startAt });
+    bgPort.postMessage({ cmd: "play" });
+    return;
+  }
   bgLoading = true;
   bgStatus = null;
-  // The &t= parameter isn't reliable; seek explicitly once the video is up.
-  pendingSeek = startAt > 2 ? { id: video.id, time: startAt } : null;
   await ensureOffscreen();
-  await chrome.runtime.sendMessage({ target: "offscreen", type: "load", url }).catch(() => {});
+  await chrome.runtime.sendMessage({ target: "offscreen", type: "load", url: frameUrl("bg", video.id, startAt) }).catch(() => {});
+}
+
+// Play a video; the popup's picture follows.
+async function playerOpen(video, startAt = 0) {
+  await bgOpen(video, startAt);
+  showInPopup(video, startAt, false, false);
 }
 
 async function playerPlay(video, startAt = 0) {
@@ -80,8 +111,8 @@ async function playerCommand(command) {
     bgPort.postMessage(command);
     return;
   }
-  // Chrome closes a silent offscreen document after a while. Resuming then
-  // reloads the current video where it stopped.
+  // No frame (Chrome closes a silent offscreen document after a while):
+  // resuming reloads the current video where it stopped.
   if (command.cmd === "play" || command.cmd === "toggle") {
     const state = await getPlayerState();
     const current = state.queue[state.index];
@@ -93,60 +124,105 @@ async function playerStop() {
   bgPort = null;
   bgStatus = null;
   bgLoading = false;
+  mirrorId = null;
+  popupPage?.postMessage({ type: "stop" });
   if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
   await setPlayerState({ queue: [], index: -1, lastTime: 0 });
 }
+
+// Remember where the player is, to resume there later.
+async function savePosition(status) {
+  const state = await getPlayerState();
+  if (state.queue[state.index]?.id !== status.videoId) return;
+  if (Math.abs((state.lastTime || 0) - status.currentTime) > 2) {
+    state.lastTime = status.currentTime;
+    await setPlayerState(state);
+  }
+}
+async function onEnded() {
+  const state = await getPlayerState();
+  if (state.index < state.queue.length - 1) playerStep(1);
+}
+
+// Keep the popup's muted picture in step with the player: same video, same
+// play/pause, within a second.
+function syncPicture(pic) {
+  const bg = bgStatus;
+  if (!popupFrame || !pic || !bg?.videoId || bg.adShowing || pic.adShowing) return;
+  if (pic.videoId !== bg.videoId) {
+    if (mirrorId !== bg.videoId) showInPopup({ id: bg.videoId, title: bg.title, channel: bg.channel }, bg.currentTime, bg.paused, true);
+    return;
+  }
+  if (pic.paused !== bg.paused) popupFrame.postMessage({ cmd: bg.paused ? "pause" : "play" });
+  if (!pic.duration) return;
+  const now = bg.paused ? bg.currentTime : bg.currentTime + (Date.now() - bgStatusAt) / 1000;
+  if (Math.abs(pic.currentTime - now) > 1) popupFrame.postMessage({ cmd: "seek", time: now + (bg.paused ? 0 : 0.3) });
+}
+let pictureStatus = null;
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === "player-frame:bg") {
     bgPort = port;
     bgLoading = false;
-    port.onMessage.addListener(async (msg) => {
+    port.onMessage.addListener((msg) => {
       if (msg.type === "status") {
         bgStatus = msg.status;
-        const st = msg.status;
-        if (pendingSeek && st.videoId === pendingSeek.id && st.duration > 0 && !st.adShowing) {
-          if (Math.abs(st.currentTime - pendingSeek.time) > 3) {
-            port.postMessage({ cmd: "seek", time: pendingSeek.time });
-            bgStatus = { ...st, currentTime: pendingSeek.time };
-          }
-          pendingSeek = null;
-          return; // don't save the pre-seek position as lastTime
-        }
-        if (pendingSeek) return;
-        if (!msg.status.paused && popupStatus && !popupStatus.paused) {
-          // Only one thing plays at a time: the popup's player wins.
-          port.postMessage({ cmd: "pause" });
-        }
-        const state = await getPlayerState();
-        if (Math.abs((state.lastTime || 0) - msg.status.currentTime) > 2) {
-          state.lastTime = msg.status.currentTime;
-          await setPlayerState(state);
-        }
-      } else if (msg.type === "ended") {
-        const state = await getPlayerState();
-        if (state.index < state.queue.length - 1) playerStep(1);
-      }
+        bgStatusAt = Date.now();
+        savePosition(msg.status);
+        syncPicture(pictureStatus);
+      } else if (msg.type === "ended") onEnded();
+      else if (msg.type === "stream-offer" && msg.sid === streamSid) popupPage?.postMessage({ type: "stream-offer", sdp: msg.sdp, sid: msg.sid });
+      else if (msg.type === "stream-error" && msg.sid === streamSid) popupPage?.postMessage({ type: "stream-failed" });
     });
+    // A new video loads a new frame: stream that one.
+    requestStream();
     port.onDisconnect.addListener(() => {
       if (bgPort === port) { bgPort = null; bgStatus = null; }
     });
   } else if (port.name === "player-frame:popup") {
+    popupFrame = port;
+    pictureStatus = null;
     port.onMessage.addListener((msg) => {
       if (msg.type !== "status") return;
-      popupStatus = msg.status;
-      if (!msg.status.paused && bgPort && bgStatus && !bgStatus.paused) bgPort.postMessage({ cmd: "pause" });
+      pictureStatus = msg.status;
+      syncPicture(msg.status);
+    });
+    port.onDisconnect.addListener(() => { if (popupFrame === port) { popupFrame = null; pictureStatus = null; } });
+  } else if (port.name === "popup-page") {
+    popupPage = port;
+    mirrorId = null;
+    showCurrentInPopup();
+    requestStream();
+    port.onMessage.addListener((msg) => {
+      if (msg.type === "stream-answer" && msg.sid === streamSid) bgPort?.postMessage({ cmd: "stream-answer", sdp: msg.sdp, sid: msg.sid });
     });
     port.onDisconnect.addListener(() => {
-      // Popup closed while its player was going: continue in the background.
-      const s = popupStatus;
-      popupStatus = null;
-      if (s && !s.paused && s.videoId) {
-        playerPlay({ id: s.videoId, title: s.title, channel: s.channel }, s.currentTime);
-      }
+      if (popupPage !== port) return;
+      bgPort?.postMessage({ cmd: "stream-stop" });
+      streamSid = null;
+      popupPage = null;
+      popupFrame = null;
+      pictureStatus = null;
+      mirrorId = null;
     });
   }
 });
+
+// Tell the popup which video to show (muted, at this spot). `sync` loads it
+// quietly; otherwise the popup switches to its Player view.
+function showInPopup(video, time, paused, sync) {
+  if (!popupPage) return;
+  mirrorId = video.id;
+  popupPage.postMessage({ type: "load", sync, video, url: frameUrl("popup", video.id, time, paused) });
+}
+// Popup opened: show what's playing (or paused) in the background.
+async function showCurrentInPopup() {
+  const state = await getPlayerState();
+  const current = state.queue[state.index];
+  if (!current) return;
+  const live = bgStatus?.videoId === current.id ? bgStatus : null;
+  showInPopup(current, live ? live.currentTime : state.lastTime || 0, live ? live.paused : true, true);
+}
 
 async function handlePlayerMessage(request) {
   const state = await getPlayerState();
@@ -166,11 +242,21 @@ async function handlePlayerMessage(request) {
       state.queue.push(request.video);
       await setPlayerState(state);
       // Nothing playing yet: start with it.
-      if (!bgPort && !bgLoading && !current) {
+      if (!current && !bgPort && !bgLoading) {
         await playerStep(1);
         return { success: true, result: "started" };
       }
       return { success: true, result: "queued" };
+    }
+    case "PLAYER_PLAY_LIST": {
+      // A playlist replaces Up Next and starts at `index`.
+      const videos = (request.videos || []).filter((v) => v?.id);
+      if (!videos.length) return { success: false };
+      const index = Math.min(Math.max(0, request.index || 0), videos.length - 1);
+      const source = request.source?.id ? { type: "playlist", id: request.source.id, name: request.source.name || "" } : null;
+      await setPlayerState({ queue: videos, index, lastTime: 0, source });
+      await playerOpen(videos[index]);
+      return { success: true };
     }
     case "PLAYER_REMOVE": {
       const i = state.queue.findIndex((v) => v.id === request.id);
@@ -192,31 +278,24 @@ async function handlePlayerMessage(request) {
       return { success: true };
     case "PLAYER_STATUS": {
       const current = state.queue[state.index];
+      const live = bgStatus;
       return {
-        active: !!(bgPort || bgLoading || current),
-        loading: !bgStatus,
-        ...(bgStatus || { paused: true, currentTime: state.lastTime || 0, duration: 0, volume: 1 }),
+        active: !!(current || bgPort || bgLoading),
+        loading: !live,
+        ...(live || { paused: true, currentTime: state.lastTime || 0, duration: 0, volume: 1 }),
         queue: state.queue,
         index: state.index,
+        source: state.source || null,
       };
     }
-    case "PLAYER_HANDOFF": {
-      // "Continue as audio" from the popup's inline player.
-      const s = popupStatus;
-      popupStatus = null;
-      if (s && s.videoId) await playerPlay({ id: s.videoId, title: s.title, channel: s.channel }, s.currentTime);
-      return { success: true };
-    }
-    case "PLAYER_EMBED_CLOSED":
-      popupStatus = null; // closed on purpose: don't hand off
-      return { success: true };
     case "PLAYER_SHOW": {
       // Open what's playing in a normal tab, at the same spot.
       const current = state.queue[state.index];
-      const id = bgStatus?.videoId || current?.id;
+      const live = bgStatus;
+      const id = live?.videoId || current?.id;
       if (id) {
-        const t = Math.floor(bgStatus?.currentTime || state.lastTime || 0);
-        if (bgPort) bgPort.postMessage({ cmd: "pause" });
+        const t = Math.floor(live?.currentTime || state.lastTime || 0);
+        playerCommand({ cmd: "pause" });
         await chrome.tabs.create({ url: `https://www.youtube.com/watch?v=${id}&t=${t}s` });
       }
       return { success: true };
@@ -238,7 +317,7 @@ chrome.commands.onCommand.addListener((command) => {
 // YouTube refuses to be framed (X-Frame-Options / CSP frame-ancestors). Drop
 // those headers, but only for frames this extension itself loads.
 chrome.declarativeNetRequest?.updateSessionRules({
-  removeRuleIds: [153],
+  removeRuleIds: [153, 154],
   addRules: [{
     id: 153,
     priority: 1,
@@ -252,6 +331,23 @@ chrome.declarativeNetRequest?.updateSessionRules({
     condition: {
       urlFilter: "||youtube.com/",
       resourceTypes: ["sub_frame"],
+      initiatorDomains: [chrome.runtime.id],
+    },
+  }, {
+    // The popup's Browse feed pages through YouTube's own API (youtubei); it
+    // only answers signed-in requests that come from youtube.com.
+    id: 154,
+    priority: 1,
+    action: {
+      type: "modifyHeaders",
+      requestHeaders: [
+        { header: "origin", operation: "set", value: "https://www.youtube.com" },
+        { header: "referer", operation: "set", value: "https://www.youtube.com/" },
+      ],
+    },
+    condition: {
+      urlFilter: "||youtube.com/youtubei/",
+      resourceTypes: ["xmlhttprequest"],
       initiatorDomains: [chrome.runtime.id],
     },
   }],

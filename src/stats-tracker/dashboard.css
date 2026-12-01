@@ -159,7 +159,9 @@
   text-overflow: ellipsis;
 }
 
-.video-meta {
+/* Scoped to the sheet: YouTube's loading placeholders use .video-meta too.
+   :where() keeps the old weight, so existing overrides still apply. */
+:where(#stats-sidebar) .video-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;

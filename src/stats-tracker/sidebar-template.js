@@ -306,6 +306,19 @@ function getSidebarHTML() {
                         <div class="settings-item">
                             <div class="settings-item-info">
                                 <div class="label-with-icon">
+                                    <span class="item-icon">${icons.shield || ""}</span>
+                                    <span class="settings-item-label">Ad Blocker</span>
+                                </div>
+                                <span class="settings-item-desc">Block video ads, banners and sponsored slots — also in the popup and background player</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="adblock-toggle" ${adBlockSettings.enabled ? "checked" : ""}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
                                     <span class="item-icon">${icons.focus || ""}</span>
                                     <span class="settings-item-label">Focus Mode</span>
                                     ${shortcutBadge("toggleFocusMode")}
@@ -599,7 +612,7 @@ function getSidebarHTML() {
                                         180: "6 Months",
                                         365: "1 Year",
                                         [-1]: "Unlimited",
-                                      }[retentionSettings.duration] || "7 Days"
+                                      }[retentionSettings.duration] || "Unlimited"
                                     }</span>
                                     <svg class="dropdown-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                                 </div>
@@ -617,6 +630,8 @@ function getSidebarHTML() {
                     </div>
                 </div>
 
+                ${typeof githubSyncSectionHTML === "function" ? githubSyncSectionHTML() : ""}
+
                 <div class="settings-section">
                     <div class="section-header-row vertical">
                         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 4px;">
@@ -624,8 +639,11 @@ function getSidebarHTML() {
                             <button id="delete-all-backups" class="section-action-link danger">Clear All</button>
                         </div>
                         <div class="header-button-group full-width">
-                            <button id="import-backup-json" class="small-action-btn secondary">
-                                ${icons.download} Import JSON
+                            <button id="import-backup-json" class="small-action-btn secondary" title="Restore everything from an exported file">
+                                ${icons.backup} Import
+                            </button>
+                            <button id="export-all-data" class="small-action-btn secondary" title="Download all your data: history, playlists, settings and shortcuts">
+                                ${icons.download} Export
                             </button>
                             <button id="create-manual-backup" class="small-action-btn" title="New Backup${keybindHint("manualBackup")}">
                                 ${icons.backup} New Backup

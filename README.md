@@ -30,6 +30,17 @@ A premium, accessibility-first Chrome extension designed to help you take contro
 - **Periodic Autobackup**: Automatically creates a safety backup of your history and settings based on your schedule.
 - **Manual Import/Export**: Export your data to JSON for safe-keeping or migration across devices.
 - **Double-Counting Protection**: Intelligent background sync ensures that "Time on YouTube" reflects real clock time, even with 10+ tabs open at once.
+- **GitHub Sync**: Keep your history, playlists and settings in a private GitHub repo and combine them across browsers (see below).
+
+#### Setting up GitHub Sync
+1. Create a **private** repo on GitHub (it can be empty), e.g. `your-name/youtube-data`.
+2. Open **Backup & Restore → GitHub Sync**, click **Sign in with GitHub**, enter the code it shows at github.com/login/device and approve.
+3. Make sure the repo field is right, name this browser, and click **Test**.
+4. Do the same on your other browsers with the same repo.
+
+Sign-in uses a GitHub App that can only read and write the contents of the repos you install it on. For a build of your own, register one at <https://github.com/settings/apps/new>: tick **Enable Device Flow**, untick **Webhook → Active**, untick **Expire user authorization tokens**, give it **Repository permissions → Contents: Read and write**, then install it on the sync repo only and put its Client ID and slug in `GH_APP` in `src/sync/github-sync.js`.
+
+Each browser uploads only the time it recorded itself, so combined totals are never counted twice. Deleting a video or clearing history carries over to the other browsers. Settings and playlists follow the most recent change. It syncs when the browser starts and on the interval you pick (15 minutes by default); **Sync now** syncs straight away, and **Back up now** only uploads. Everything is kept in one file (`ytt-sync.json`), and the repo's commit history holds its earlier versions.
 
 ### 6. Focus Mode
 - **Video Only**: Strips a watch page down to the player alone — no masthead, no guide rail, no title or description, no comments, no suggestions.
@@ -214,7 +225,7 @@ Open the Sidebar and click the **Settings** icon to:
 
 ## 🔒 Privacy & Accessibility
 
-- **100% Local**: All data, including history, backups, and settings, stays on your device.
+- **100% Local**: All data, including history, backups, and settings, stays on your device — unless you turn on GitHub Sync, which sends it only to the repo you choose. The sign-in token is stored only in this browser, never shown to web pages, and never included in backups.
 - **Unlimited Storage**: Leverages high-capacity browser systems (IndexedDB) and removing the standard 10MB quota for a seamless long-term experience.
 - **No External Tracking**: No telemetry or third-party tracking. Quotes are fetched anonymously.
 - **Accessibility First**: Implements ARIA roles, focus trapping, and keyboard-standard navigation for all interactive components.

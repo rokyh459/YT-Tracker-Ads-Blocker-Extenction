@@ -521,6 +521,8 @@ window.showActionToast = function (opts = {}) {
         document.head.appendChild(style);
     }
 
+    // Plain text only: messages carry video and playlist titles.
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const defaultIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 
     const innerHTML = `
@@ -532,8 +534,8 @@ window.showActionToast = function (opts = {}) {
             display: flex; align-items: center; justify-content: center;
         ">${icon || defaultIcon}</div>
         <div style="flex: 1; min-width: 0;">
-            <div style="font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: ${accent}; line-height: 1; margin-bottom: 4px;">${eyebrow}</div>
-            <div style="font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;">${message}</div>
+            <div style="font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: ${accent}; line-height: 1; margin-bottom: 4px;">${esc(eyebrow)}</div>
+            <div style="font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;">${esc(message)}</div>
         </div>
     `;
 

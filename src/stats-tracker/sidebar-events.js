@@ -50,6 +50,9 @@ function syncSettingsUI() {
   const focusToggle = document.getElementById("focus-mode-toggle");
   if (focusToggle) focusToggle.checked = focusModeSettings.enabled;
 
+  const adBlockToggle = document.getElementById("adblock-toggle");
+  if (adBlockToggle) adBlockToggle.checked = adBlockSettings.enabled;
+
   const opacityToggle = document.getElementById("opacity-enabled-toggle");
   if (opacityToggle) opacityToggle.checked = opacitySettings.enabled;
 
@@ -438,6 +441,15 @@ function setupListSearch(inputId, clearId, onChange) {
 }
 
 function bindSidebarEvents(sidebar, btn, dragStatus) {
+  // Glass scrollbars on every scrolling list in the sheet, and in our dialogs
+  // added to <body> (YouTube's own scrollers are left alone).
+  if (typeof yttGlassAuto === "function") {
+    yttGlassAuto(sidebar);
+    if (!window.yttGlassBodyWatched) {
+      window.yttGlassBodyWatched = true;
+      yttGlassWatchBody((n) => n.matches(".stats-modal-overlay, .ytt-pl-overlay, [id^='ytt-'], [class^='ytt-'], [class*=' ytt-']") && n.id !== "ytt-glass-layer");
+    }
+  }
   // Date Navigator & Calendar Logic
   let calendarDate = new Date(); // Month/Year currently shown in the calendar popover
 
@@ -642,6 +654,11 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
             navBackup: "Alt+R",
             navSettings: "Alt+T",
             navShortcuts: "Alt+Y",
+            navBrowse: "Alt+G",
+            navSubscriptions: "Alt+J",
+            navPlaylists: "Alt+L",
+            navPlayer: "Alt+P",
+            openMenu: "Alt+M",
             manualBackup: "Alt+I",
             toggleOpacity: "Alt+U",
             opacityUp: "Alt+=",
@@ -822,6 +839,15 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
       hideSuggestionsSettings.enabled = suggestionsToggle.checked;
       saveSuggestionsSettings();
       if (typeof applyHideSuggestionsState === "function") applyHideSuggestionsState();
+    };
+  }
+
+  const adBlockToggle = document.getElementById("adblock-toggle");
+  if (adBlockToggle) {
+    adBlockToggle.onchange = (e) => {
+      e.stopPropagation();
+      adBlockSettings.enabled = adBlockToggle.checked;
+      saveAdBlockSettings();
     };
   }
 
@@ -1076,6 +1102,8 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
     maxBackupsValue.oninput = updateMaxBackups;
   }
 
+  if (typeof bindGithubSyncUI === "function") bindGithubSyncUI();
+
   // Dropdown initialization
   if (typeof initializeDropdowns === "function") initializeDropdowns();
 
@@ -1247,6 +1275,34 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
         }
       };
       reader.readAsText(file);
+    };
+  }
+
+  // Export: a fresh snapshot of everything, straight to a file.
+  const exportBtn = document.getElementById("export-all-data");
+  if (exportBtn) {
+    exportBtn.onclick = (e) => {
+      e.stopPropagation();
+      const originalHtml = exportBtn.innerHTML;
+      exportBtn.disabled = true;
+      exportBtn.textContent = "Exporting...";
+      safeSendMessage({ action: "CREATE_BACKUP_MANUAL" }, (response) => {
+        exportBtn.disabled = false;
+        exportBtn.innerHTML = originalHtml;
+        if (!response || !response.data) {
+          showBackupToast(response);
+          return;
+        }
+        downloadBackupFile(response.data, new Date().toLocaleString());
+        const lists = Object.keys(response.data.playlists?.lists || {}).length;
+        const days = Object.keys(response.data.allHistory || {}).length;
+        window.showActionToast?.({
+          eyebrow: "Exported",
+          message: `${days} day${days === 1 ? "" : "s"} of history, ${lists} playlist${lists === 1 ? "" : "s"}, all settings`,
+          icon: BACKUP_TOAST_ICON,
+        });
+        setTimeout(renderBackups, 100);
+      });
     };
   }
 
@@ -1632,25 +1688,7 @@ function renderBackups() {
           btn.disabled = false;
 
           if (fullBackup && fullBackup.data) {
-            // Include a version and timestamp for the JSON file
-            const exportData = {
-              version: "1.0",
-              exportedAt: new Date().toISOString(),
-              source: id,
-              ...fullBackup.data,
-            };
-
-            const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-              type: "application/json",
-            });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `ytt-backup_${date.replace(/[,]/g, "").replace(/[/\s:]/g, "-").replace(/-+/g, "-")}.json`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            downloadBackupFile(fullBackup.data, date, id);
           } else {
             alert("Failed to fetch full backup data for download.");
           }
@@ -1697,7 +1735,17 @@ function renderKeybinds() {
         { id: "navChannels", label: "Channels", desc: "View watch time broken down by channel", icon: icons.analytics },
         { id: "navBackup", label: "Backups & Sync", desc: "Manage your data backups and sync settings", icon: icons.backup },
         { id: "navSettings", label: "Settings Menu", desc: "Access all extension preferences", icon: icons.settings },
-        { id: "navShortcuts", label: "Hotkeys", desc: "Open this shortcuts settings page", icon: icons.settings }
+        { id: "navShortcuts", label: "Hotkeys", desc: "Open this shortcuts settings page", icon: icons.keyboard }
+      ]
+    },
+    {
+      title: "Extension Popup",
+      actions: [
+        { id: "openMenu", label: "Views Menu", desc: "Open the popup's list of views", icon: icons.menu },
+        { id: "navBrowse", label: "Browse YouTube", desc: "Recommendations and search in the popup", icon: icons.search },
+        { id: "navSubscriptions", label: "Subscriptions", desc: "Channels you subscribe to", icon: icons.users },
+        { id: "navPlaylists", label: "Playlists", desc: "Your playlists", icon: icons.playlists },
+        { id: "navPlayer", label: "Player", desc: "What's playing, and its list", icon: icons.music }
       ]
     },
     {
@@ -1936,6 +1984,25 @@ function showBackupToast(response) {
     icon: BACKUP_TOAST_ICON,
     accent: ok ? "#e11d48" : "#f59e0b",
   });
+}
+
+// Save a backup's data as a .json file (what Import reads back).
+function downloadBackupFile(data, label, source) {
+  const exportData = {
+    version: "1.1",
+    exportedAt: new Date().toISOString(),
+    ...(source !== undefined ? { source } : {}),
+    ...data,
+  };
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ytt-backup_${String(label).replace(/[,]/g, "").replace(/[/\s:]/g, "-").replace(/-+/g, "-")}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 window.triggerManualBackup = function() {

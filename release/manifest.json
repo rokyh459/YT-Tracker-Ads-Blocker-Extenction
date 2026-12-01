@@ -14,15 +14,30 @@
     "alarms",
     "unlimitedStorage",
     "declarativeNetRequest",
-    "offscreen"
+    "offscreen",
+    "cookies",
+    "contextMenus"
   ],
   "background": {
     "service_worker": "background.js"
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "vendor/glass-scroll/core.js"
+      ],
+      "matches": [
+        "*://*.youtube.com/*"
+      ]
+    }
+  ],
   "host_permissions": [
     "*://*.youtube.com/*",
     "https://zenquotes.io/*",
-    "https://returnyoutubedislikeapi.com/*"
+    "https://returnyoutubedislikeapi.com/*",
+    "https://api.github.com/*",
+    "https://github.com/login/*",
+    "*://*.youtube-nocookie.com/*"
   ],
   "content_scripts": [
     {
@@ -46,6 +61,40 @@
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "ad-blocker/adblock-main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "ad-blocker/ad-blocker.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/*"
+      ],
+      "js": [
+        "player-main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
     }
   ],
   "action": {
