@@ -191,8 +191,9 @@ chrome.runtime.onConnect.addListener((port) => {
   } else if (port.name === "popup-page") {
     popupPage = port;
     mirrorId = null;
-    showCurrentInPopup();
-    requestStream();
+    showCurrentInPopup()
+      .then(requestStream)
+      .catch((error) => console.error("Could not initialize popup player picture.", error));
     port.onMessage.addListener((msg) => {
       if (msg.type === "stream-answer" && msg.sid === streamSid) bgPort?.postMessage({ cmd: "stream-answer", sdp: msg.sdp, sid: msg.sid });
     });
@@ -275,6 +276,10 @@ async function handlePlayerMessage(request) {
       return { success: true };
     case "PLAYER_CMD":
       await playerCommand(request);
+      return { success: true };
+    case "PLAYER_REFRESH_PICTURE":
+      await showCurrentInPopup();
+      requestStream();
       return { success: true };
     case "PLAYER_STATUS": {
       const current = state.queue[state.index];

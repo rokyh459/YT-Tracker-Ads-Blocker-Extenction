@@ -10,8 +10,8 @@
 // Those files register their views through window.pp (below) before the
 // popup mounts.
 // The player itself runs in the background (remote-player/), so opening or
-// closing the popup never interrupts it; the Player view shows a muted copy
-// of the video kept in step with it.
+// closing the popup never interrupts it; the Player view shows a copy of the
+// video kept in step with it.
 
 (() => {
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => ({}));
@@ -251,10 +251,15 @@
 
   let menuWrap = null;
   function buildNavMenu(actions, close) {
-    menuWrap = el("div", "custom-dropdown open-down pp-nav-menu");
+    // Keep this out of .custom-dropdown: the shared initializer clones dropdown items.
+    menuWrap = el("div", "pp-nav-menu");
     const trigger = el("button", "nav-btn");
     trigger.id = "pp-menu-btn";
+    trigger.type = "button";
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "false");
     const menu = el("div", "dropdown-menu");
+    menu.setAttribute("role", "menu");
     menuWrap.append(trigger, menu);
     actions.insertBefore(menuWrap, close);
     trigger.innerHTML = ICONS.menu;
@@ -265,6 +270,8 @@
         ...MENU.map((item) => {
           if (!item) return el("div", "pp-menu-sep");
           const b = el("button", "dropdown-item");
+          b.type = "button";
+          b.setAttribute("role", "menuitem");
           b.innerHTML = item.icon || ICONS[registry.find((d) => d.name === item.view)?.nav.icon] || "";
           b.append(el("span", "", item.label));
           const key = keybindSettings[item.bind];
@@ -279,11 +286,15 @@
         }),
       );
     };
-    const closeMenu = () => menuWrap.classList.remove("open");
+    const closeMenu = () => {
+      menuWrap.classList.remove("open");
+      trigger.setAttribute("aria-expanded", "false");
+    };
     menuWrap.toggle = () => {
       if (menuWrap.classList.contains("open")) return closeMenu();
       render();
       menuWrap.classList.add("open");
+      trigger.setAttribute("aria-expanded", "true");
     };
     trigger.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -364,6 +375,7 @@
     document.dispatchEvent(new CustomEvent("ytt-popup-panes", { detail: window.yttPopupPanes }));
     sidebar.querySelector("#history-view > .stats-dashboard")?.remove();
     showView("home");
+    chooseInitialView();
   }
 
   // ─── Feeds: lists of videos that load more as you scroll ───
@@ -649,47 +661,94 @@
   // (see player-frame.js): it's there at once. Until it arrives the thumbnail
   // shows; if it doesn't come, the old way takes over: a muted YouTube frame.
   let pendingUrl = null;
+  let currentUrl = null;
+  let pictureVideoId = null;
   let streaming = false;
   let fallbackTimer = 0;
+  let refreshTimer = 0;
+  let activeStreamSid = null;
   let pc = null;
   function loadFrame(url) {
+    if (!url) return;
     const frame = $("pp-embed");
-    if (streaming) return;
     if (!isActive("player")) return void (pendingUrl = url);
-    pendingUrl = null;
-    frame.classList.remove("hidden");
-    if (frame.src !== url) frame.src = url;
+    pendingUrl = url;
+    frame.onload = () => {
+      if (pendingUrl !== url || streaming || frame.src !== url) return;
+      pendingUrl = null;
+      frame.classList.remove("hidden");
+      $("pp-embed-wrap").classList.remove("is-loading");
+      showPoster(null);
+      finishPictureRefresh();
+    };
+    if (frame.src === url) {
+      pendingUrl = null;
+      frame.classList.remove("hidden");
+      $("pp-embed-wrap").classList.remove("is-loading");
+      showPoster(null);
+      finishPictureRefresh();
+      return;
+    }
+    frame.classList.add("hidden");
+    frame.src = url;
   }
   function showPoster(id) {
     const img = $("pp-poster");
     if (id) img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
     img.classList.toggle("hidden", !id);
   }
-  function waitForStream(url) {
-    clearTimeout(fallbackTimer);
-    if (streaming) return;
+  function waitForStream(url, id) {
+    if (!url) return;
+    const alreadyShowing = streaming && id && pictureVideoId === id;
+    currentUrl = url;
+    if (id) pictureVideoId = id;
+    if (alreadyShowing) {
+      pendingUrl = null;
+      return;
+    }
     pendingUrl = url;
-    fallbackTimer = setTimeout(() => !streaming && pendingUrl && loadFrame(pendingUrl), 4000);
+    clearTimeout(fallbackTimer);
+    streaming = false;
+    activeStreamSid = null;
+    try { pc?.close(); } catch {}
+    pc = null;
+    const video = $("pp-pic");
+    video.pause();
+    video.srcObject = null;
+    video.classList.add("hidden");
+    const frame = $("pp-embed");
+    frame.classList.add("hidden");
+    $("pp-embed-wrap").classList.add("is-loading");
+    showPoster(id);
+    fallbackTimer = setTimeout(() => {
+      if (!streaming && pendingUrl === url) loadFrame(url);
+    }, 1200);
   }
   async function onStreamOffer(port, msg) {
     try { pc?.close(); } catch {}
     const conn = (pc = new RTCPeerConnection());
+    activeStreamSid = msg.sid;
     conn.ontrack = (e) => {
+      if (pc !== conn) return;
       const video = $("pp-pic");
       video.srcObject = e.streams[0] || new MediaStream([e.track]);
-      video.play().catch(() => {});
       video.onplaying = () => {
+        if (pc !== conn) return;
         streaming = true;
+        pendingUrl = null;
         clearTimeout(fallbackTimer);
         video.classList.remove("hidden");
-        // The stream replaces the fallback frame if it was loading.
         const frame = $("pp-embed");
         frame.classList.add("hidden");
         if (frame.src && frame.src !== "about:blank") frame.src = "about:blank";
+        $("pp-embed-wrap").classList.remove("is-loading");
+        showPoster(null);
+        finishPictureRefresh();
       };
+      video.play().catch(() => {});
     };
     conn.onconnectionstatechange = () => {
-      if (pc === conn && /failed|closed/.test(conn.connectionState)) onStreamLost();
+      if (pc === conn && /failed|closed/.test(conn.connectionState)) onStreamLost(msg.sid);
     };
     await conn.setRemoteDescription({ type: "offer", sdp: msg.sdp });
     await conn.setLocalDescription(await conn.createAnswer());
@@ -700,10 +759,31 @@
       });
     if (pc === conn) port.postMessage({ type: "stream-answer", sid: msg.sid, sdp: conn.localDescription.sdp });
   }
-  function onStreamLost() {
+  function onStreamLost(sid = activeStreamSid) {
+    if (sid && activeStreamSid && sid !== activeStreamSid) return;
+    clearTimeout(fallbackTimer);
+    try { pc?.close(); } catch {}
+    pc = null;
+    activeStreamSid = null;
     streaming = false;
-    $("pp-pic").classList.add("hidden");
-    if (pendingUrl) loadFrame(pendingUrl);
+    const video = $("pp-pic");
+    video.pause();
+    video.srcObject = null;
+    video.classList.add("hidden");
+    const url = pendingUrl || currentUrl;
+    if (url) loadFrame(url);
+  }
+  function finishPictureRefresh() {
+    clearTimeout(refreshTimer);
+    $("pp-player-refresh")?.classList.remove("spinning");
+  }
+  async function refreshPicture() {
+    const button = $("pp-player-refresh");
+    button?.classList.add("spinning");
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(finishPictureRefresh, 3500);
+    await send({ action: "PLAYER_REFRESH_PICTURE" });
+    refreshPlayer();
   }
   function connectPlayer() {
     const port = chrome.runtime.connect({ name: "popup-page" });
@@ -712,23 +792,27 @@
         // Something new to play: show it. Reopening the popup (sync) just
         // gets it ready for when the Player view is opened.
         if (!msg.sync) showView("player");
-        showPoster(msg.video?.id);
-        waitForStream(msg.url);
+        waitForStream(msg.url, msg.video?.id);
       } else if (msg.type === "stream-offer") {
-        onStreamOffer(port, msg).catch(onStreamLost);
+        onStreamOffer(port, msg).catch(() => onStreamLost(msg.sid));
         return;
       } else if (msg.type === "stream-failed") {
         onStreamLost();
         return;
       } else if (msg.type === "stop") {
         pendingUrl = null;
+        currentUrl = null;
+        pictureVideoId = null;
         clearTimeout(fallbackTimer);
         try { pc?.close(); } catch {}
         pc = null;
+        activeStreamSid = null;
         streaming = false;
         $("pp-pic").srcObject = null;
         $("pp-pic").classList.add("hidden");
         showPoster(null);
+        $("pp-embed-wrap").classList.remove("is-loading");
+        finishPictureRefresh();
         $("pp-embed").src = "about:blank";
         $("pp-embed").classList.add("hidden");
       }
@@ -776,6 +860,7 @@
     $("pp-empty").classList.toggle("hidden", !!s.active);
     $("pp-queue-section").classList.toggle("hidden", !queue.length);
     $("pp-now").classList.toggle("hidden", !s.active);
+    $("pp-player-refresh").disabled = !s.active;
     if (s.active) {
       $("pp-title").textContent = s.title || current?.title || "Loading...";
       $("pp-channel").textContent = s.channel || current?.channel || "";
@@ -797,7 +882,7 @@
     const liveName = fromPlaylist ? window.pp.playlistName?.(s.source.id) : null;
     const name = fromPlaylist ? liveName || s.source.name || "Playlist" : "Up Next";
     const key = JSON.stringify([name, s.index, !!s.paused, queue.map((v) => v.id)]);
-    if (key === lastQueueKey) return; // re-render only when the list changes
+    if (key === lastQueueKey) return s; // re-render only when the list changes
     lastQueueKey = key;
     $("pp-queue-title").textContent = name;
     $("pp-count").textContent = queue.length ? `${Math.max(0, s.index) + 1} of ${queue.length}` : "0";
@@ -826,6 +911,18 @@
           })
         : []),
     );
+    return s;
+  }
+
+  async function chooseInitialView(attempt = 0) {
+    const status = await refreshPlayer();
+    if (status.active && !status.paused) {
+      if (isActive("home")) showView("player");
+      return;
+    }
+    if (status.active && status.loading && attempt < 8) {
+      setTimeout(() => chooseInitialView(attempt + 1), 250);
+    }
   }
 
   registerView({
@@ -834,7 +931,8 @@
     html: `
       <ul id="pp-empty" class="popup-list"></ul>
       <div id="pp-now" class="popup-now hidden">
-        <div class="popup-embed">
+        <div id="pp-embed-wrap" class="popup-embed">
+          <button type="button" id="pp-player-refresh" class="delete-video-btn popup-refresh pp-player-refresh" title="Refresh Player picture" aria-label="Refresh Player picture">${ICONS.refresh}</button>
           <img id="pp-poster" alt="">
           <iframe id="pp-embed" class="hidden" inert tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe>
           <video id="pp-pic" class="hidden" muted autoplay playsinline disablepictureinpicture></video>
@@ -874,7 +972,7 @@
       </div>
       <div id="pp-comments" class="pp-comments tab-off"></div>`,
     onShow() {
-      if (pendingUrl && !streaming) waitForStream(pendingUrl);
+      if (pendingUrl && !streaming) waitForStream(pendingUrl, pictureVideoId);
       if (!$("pp-empty").childElementCount) {
         $("pp-empty").append(
           emptyState({
@@ -964,12 +1062,12 @@
         else setVolume(Math.round(Math.min(1, Math.max(0, +$("pp-vol").value + vol)) * 100) / 100);
       });
       $("pp-show").addEventListener("click", () => send({ action: "PLAYER_SHOW" }));
+      $("pp-player-refresh").addEventListener("click", refreshPicture);
       $("pp-stop").addEventListener("click", () => send({ action: "PLAYER_STOP" }).then(refreshPlayer));
       setInterval(() => {
         if (isActive("player") || navBtns.player.classList.contains("is-playing")) refreshPlayer();
       }, 1000);
       connectPlayer();
-      refreshPlayer();
     },
   });
 

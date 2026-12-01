@@ -262,7 +262,9 @@
     if (!holdPaused) e.target.play().catch(() => {});
   }, true);
   document.addEventListener("playing", (e) => {
-    if (e.target.tagName !== "VIDEO" || !holdPaused || adShowing()) return;
+    if (e.target.tagName !== "VIDEO" || adShowing()) return;
+    if (role === "bg" && e.target.volume > 0) e.target.muted = false;
+    if (!holdPaused) return;
     e.target.pause();
     holdPaused = false;
   }, true);
