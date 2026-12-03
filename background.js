@@ -1074,9 +1074,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 chrome.commands.onCommand.addListener((command) => {
   if (command === "toggle-pip") {
     // Find the relevant YouTube tab to toggle
-    chrome.tabs.query({ url: "*://*.youtube.com/*" }, (allTabs) => {
-      if (allTabs.length === 0) return;
-
+    chrome.tabs.query({ url: "*://*.youtube.com/*" }, async (allTabs) => {
       // PRIORITY 1: Tab that is currently audible (browser-level check)
       const audibleTab = allTabs.find((t) => t.audible);
       if (audibleTab) {
@@ -1084,7 +1082,19 @@ chrome.commands.onCommand.addListener((command) => {
         return;
       }
 
-      // PRIORITY 2: Tab that most recently reported watching activity
+      // PRIORITY 2: the extension's own background player, while it plays
+      // (or already floats): Chrome's picture-in-picture on it. With no
+      // YouTube tab open, whatever it has loaded.
+      if (pipOn || (bgPort && bgStatus && !bgStatus.paused)) {
+        togglePip();
+        return;
+      }
+      if (allTabs.length === 0) {
+        if ((await getPlayerState()).queue.length) togglePip();
+        return;
+      }
+
+      // PRIORITY 3: Tab that most recently reported watching activity
       const playingTabIds = Object.keys(activePlayingTabs).map(Number);
       if (playingTabIds.length > 0) {
         const targetTabId = playingTabIds.sort(
@@ -1096,14 +1106,14 @@ chrome.commands.onCommand.addListener((command) => {
         }
       }
 
-      // PRIORITY 3: Active YouTube tab
+      // PRIORITY 4: Active YouTube tab
       const activeTab = allTabs.find((t) => t.active);
       if (activeTab) {
         chrome.tabs.sendMessage(activeTab.id, { action: "TOGGLE_PIP" });
         return;
       }
 
-      // PRIORITY 4: First YouTube tab found
+      // PRIORITY 5: First YouTube tab found
       chrome.tabs.sendMessage(allTabs[0].id, { action: "TOGGLE_PIP" });
     });
   }

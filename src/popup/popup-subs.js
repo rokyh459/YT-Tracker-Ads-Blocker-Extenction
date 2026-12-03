@@ -62,7 +62,7 @@
                   icon: "users",
                   title: "No subscriptions yet",
                   text: "Channels you subscribe to on YouTube show up here, so you can search them and play their videos.",
-                  actions: [{ label: "Browse YouTube", primary: true, onClick: () => showView("browse") }],
+                  actions: [{ label: "Go to Home", primary: true, onClick: () => showView("home") }],
                 }),
           ]),
     );
@@ -112,6 +112,7 @@
   const videos = makeFeed({
     listId: "pp-ch-videos",
     view: "channel",
+    chipsId: "pp-ch-chips",
     // Every video here is this channel's: keep its name for the player and
     // playlists, but don't repeat it on each row.
     decorate: (v) => ({ ...v, channel: v.channel || channel?.name || "" }),
@@ -172,19 +173,24 @@
     title: "Channel",
     backTitle: "All subscriptions",
     html: `
-      <form id="pp-ch-form" class="list-search-bar">
-        <span class="list-search-icon">${ICONS.search}</span>
-        <input id="pp-ch-search" class="list-search-input" type="text" placeholder="Search this channel..." autocomplete="off" spellcheck="false">
-        <button type="button" id="pp-ch-clear" class="list-search-clear" title="Clear search" style="display:none">${ICONS.close}</button>
-      </form>
+      <div class="ytt-search-row">
+        <form id="pp-ch-form" class="list-search-bar">
+          <span class="list-search-icon">${ICONS.search}</span>
+          <input id="pp-ch-search" class="list-search-input" type="text" placeholder="Search this channel..." autocomplete="off" spellcheck="false">
+          <button type="button" id="pp-ch-clear" class="list-search-clear" title="Clear search" style="display:none">${ICONS.close}</button>
+        </form>
+        ${yttViewToggleHTML()}
+      </div>
+      <div id="pp-ch-chips" class="pp-fchips hidden"></div>
       <div class="pp-view-head">
         <h3 class="pp-view-title"><span id="pp-ch-list-title" class="pp-view-name">Latest videos</span><span id="pp-ch-subs" class="header-period-tag"></span></h3>
         <div class="pp-tools">
           <button type="button" id="pp-ch-search-btn" class="delete-video-btn popup-refresh" title="Refresh">${ICONS.refresh}</button>
         </div>
       </div>
-      <ul id="pp-ch-videos" class="popup-list"></ul>`,
+      <ul id="pp-ch-videos" class="popup-list ytt-cardable"></ul>`,
     bind() {
+      window.pp.dragScroll($("pp-ch-chips"));
       $("pp-ch-form").addEventListener("submit", (e) => {
         e.preventDefault();
         const q = $("pp-ch-search").value.trim();

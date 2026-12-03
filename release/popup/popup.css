@@ -3,16 +3,23 @@
 
 html, body {
   margin: 0;
-  box-sizing: border-box;
-  width: 440px !important;
-  min-width: 440px !important;
-  max-width: 440px !important;
+  width: 440px;
   height: 600px;
   overflow: hidden;
-  overflow-x: hidden;
   background: var(--stats-bg);
 }
 .hidden { display: none !important; }
+
+/* YouTube's own colours for the Player view: its chips, its blue links,
+   its red. */
+html {
+  --yt-chip: rgba(0, 0, 0, 0.05); --yt-chip-hover: rgba(0, 0, 0, 0.1);
+  --yt-link: #065fd4; --yt-link-bg: rgba(6, 95, 212, 0.1); --yt-red: #ff0033;
+}
+html[dark] {
+  --yt-chip: rgba(255, 255, 255, 0.1); --yt-chip-hover: rgba(255, 255, 255, 0.2);
+  --yt-link: #3ea6ff; --yt-link-bg: rgba(62, 166, 255, 0.15);
+}
 
 /* What YouTube's page normally gives the sheet */
 body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(--stats-text-primary); }
@@ -65,10 +72,6 @@ body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(-
   content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px;
   border-radius: 50%; background: var(--stats-primary); box-shadow: 0 0 0 2px var(--stats-bg);
 }
-.pp-player-refresh { width: 28px; height: 28px; }
-.pp-player-refresh svg { width: 16px; height: 16px; }
-.pp-player-refresh:disabled { opacity: 0.4; cursor: default; }
-.pp-player-refresh.spinning svg { animation: popup-spin 0.8s linear infinite; }
 
 .section-header h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .header-period-tag {
@@ -125,109 +128,136 @@ body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(-
 }
 .popup-embed img { object-fit: cover; }
 .popup-embed .hidden { display: none; }
-.popup-embed .pp-player-refresh {
-  position: absolute; z-index: 5; top: 8px; right: 8px;
-  background: rgba(0,0,0,0.65); color: #fff; pointer-events: auto;
+/* Not ready yet: the thumbnail shows through. Opacity, not display, so
+   the picture keeps rendering underneath. */
+.popup-embed.pic-wait #pp-pic, .popup-embed.pic-wait #pp-embed { opacity: 0; }
+.pp-wait {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.35); pointer-events: none;
 }
-.popup-embed .pp-player-refresh:hover { background: rgba(0,0,0,0.85); }
-.popup-embed.is-loading::after {
-  content: ""; position: absolute; z-index: 4; left: 50%; top: 50%; width: 24px; height: 24px;
-  margin: -12px; border: 2px solid rgba(255,255,255,0.35); border-top-color: var(--stats-primary);
-  border-radius: 50%; animation: popup-spin 0.75s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pp-player-refresh.spinning svg, .popup-embed.is-loading::after { animation: none; }
-}
+.pp-wait.hidden { display: none; }
 .popup-pill-row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 .header-pill-btn.muted {
   background: var(--stats-btn-bg); border-color: var(--stats-border); color: var(--stats-text-secondary);
 }
 .header-pill-btn.muted:hover { background: var(--stats-btn-hover); color: var(--stats-text-primary); box-shadow: none; }
 
-/* Player: the now-playing card. Solid (the list behind must not show
-   through), with a light red tint. */
-.popup-now {
-  background-color: var(--stats-card-bg);
-  background-image: linear-gradient(160deg, rgba(225, 29, 72, 0.13), rgba(225, 29, 72, 0.03) 65%);
-  border: 1px solid rgba(225, 29, 72, 0.25);
-  border-radius: 16px; padding: 12px 12px 14px; margin-bottom: 16px;
-}
-.popup-now-meta { margin: 12px 2px; min-width: 0; }
+/* Player: what's playing, flat on the page as on YouTube: no background
+   of its own. */
+.popup-now { background: none; margin-bottom: 14px; }
+.popup-now-meta { margin: 12px 2px 10px; min-width: 0; }
 .popup-now-meta .video-title {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--stats-text-primary);
+  font-size: 16px; font-weight: 700; line-height: 22px; color: var(--stats-text-primary);
 }
+/* The channel's own row (avatar, subscribers, Subscribe) follows below
+   once the video's details are in: no second channel name here then. */
+.popup-view:has(#pp-info:not(.hidden)) .popup-now-meta .video-channel { display: none; }
 .popup-now-meta .video-channel {
-  display: block; margin-top: 4px; padding: 0; font-size: 12px; color: var(--stats-text-secondary);
+  display: block; margin-top: 2px; padding: 0; font-size: 13px; color: var(--stats-text-secondary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* Seek bar: thin, thicker on hover with a knob at the playhead */
-.pp-seek { position: relative; height: 16px; margin: 0 2px; cursor: pointer; }
-.pp-seek::before, .pp-seek-fill {
-  content: ""; position: absolute; left: 0; top: 50%; height: 4px; border-radius: 4px;
-  transform: translateY(-50%); transition: height 0.15s ease;
+/* ─── Controls over the video, as in YouTube's player ───
+   They show while the pointer moves over the video and while it's paused,
+   with a dark fade top and bottom; while it plays they fade out, leaving
+   only a thin red progress line along the bottom edge. */
+.pp-ov {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: space-between;
+  color: #fff; opacity: 0; transition: opacity 0.25s ease;
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 32%),
+    linear-gradient(to top, rgba(0, 0, 0, 0.7), transparent 40%),
+    rgba(0, 0, 0, 0.15);
 }
-.pp-seek::before { right: 0; background: var(--stats-progress-track); }
-.pp-seek-fill { background: var(--stats-primary); transition: height 0.15s ease, width 0.3s linear; }
-.pp-seek-fill::after {
-  content: ""; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; border-radius: 50%;
-  background: var(--stats-primary); border: 2px solid #fff; box-sizing: border-box;
-  transform: translateY(-50%) scale(0); transition: transform 0.15s ease;
-}
-.pp-seek:hover::before, .pp-seek:hover .pp-seek-fill { height: 6px; }
-.pp-seek:hover .pp-seek-fill::after { transform: translateY(-50%) scale(1); }
-/* While focused (arrow keys) or dragged, it looks like it does on hover. */
-.pp-seek:focus { outline: none; }
-.pp-seek:focus-visible::before, .pp-seek:focus-visible .pp-seek-fill,
-.pp-seek.dragging::before, .pp-seek.dragging .pp-seek-fill { height: 6px; }
-.pp-seek:focus-visible .pp-seek-fill::after, .pp-seek.dragging .pp-seek-fill::after { transform: translateY(-50%) scale(1); }
-.pp-seek.dragging .pp-seek-fill { transition: height 0.15s ease; }
-.pp-seek { touch-action: none; }
-.pp-times { display: flex; justify-content: space-between; margin: 0 2px 6px; font-size: 11px; }
+.popup-embed.awake .pp-ov, .popup-embed.paused .pp-ov, .popup-embed:focus-within .pp-ov { opacity: 1; }
+.popup-embed { cursor: pointer; }
+.pp-ov-top, .pp-ov-bottom { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0; }
+.pp-ov-top { justify-content: flex-end; }
+.pp-ov-bottom { padding: 0 6px 22.5px 12px; }
+.pp-spacer { flex: 1; }
 
-/* Transport: evenly spaced, the play button stands out */
-.popup-controls { display: flex; justify-content: space-between; align-items: center; padding: 0 10px; margin: 2px 0 12px; }
-.ctrl-btn {
-  width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0;
-  background: transparent; color: var(--stats-text-secondary);
-  display: flex; align-items: center; justify-content: center; transition: background 0.2s, color 0.2s, transform 0.2s;
+/* Buttons over the picture: white, with a soft circle on hover. */
+.ov-btn {
+  width: 40px; height: 40px; flex-shrink: 0; padding: 0; border: none; border-radius: 50%; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; color: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+  transition: background 0.15s, transform 0.15s;
 }
-.ctrl-btn:hover { background: var(--stats-border); color: var(--stats-text-primary); }
-.ctrl-btn svg { width: 20px; height: 20px; }
-.ctrl-btn.sm { width: 32px; height: 32px; }
-.ctrl-btn.sm svg { width: 16px; height: 16px; }
-.ctrl-btn.main {
-  width: 56px; height: 56px; background: var(--stats-primary); color: #fff;
-  box-shadow: 0 6px 16px rgba(225, 29, 72, 0.35);
-}
-.ctrl-btn.main:hover { transform: scale(1.06); background: var(--stats-primary); color: #fff; }
-.ctrl-btn.main svg { width: 24px; height: 24px; }
+.ov-btn:hover { background: rgba(255, 255, 255, 0.15); }
+.ov-btn:active { background: rgba(255, 255, 255, 0.25); }
+.ov-btn svg { width: 22px; height: 22px; }
+.ov-btn.sm { width: 34px; height: 34px; }
+.ov-btn.sm svg { width: 18px; height: 18px; }
+.ov-btn.pp-stop:hover { background: rgba(255, 0, 51, 0.8); }
+.ov-btn:focus-visible, .pp-seek:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 
-/* Volume: same look as the seek bar */
-.pp-volume { display: flex; align-items: center; gap: 6px; padding: 0 2px 0 0; }
+/* Middle: previous, back 10, play / pause, forward 10, next */
+.popup-controls { display: flex; justify-content: center; align-items: center; gap: 10px; }
+.ov-btn.main { width: 58px; height: 58px; background: rgba(0, 0, 0, 0.45); }
+.ov-btn.main:hover { background: rgba(0, 0, 0, 0.6); transform: scale(1.05); }
+.ov-btn.main svg { width: 30px; height: 30px; fill: currentColor; }
+
+/* Bottom left: 0:26 / 53:06 */
+.pp-times { display: flex; align-items: center; gap: 4px; font-size: 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.pp-times .time-readout {
+  font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; color: #fff;
+  font-variant-numeric: tabular-nums; background: none; padding: 0;
+}
+.pp-times-sep { opacity: 0.7; }
+
+/* Bottom right: volume (its slider opens on hover, as on YouTube), Floating */
+.pp-volume { display: flex; align-items: center; }
 .pp-range {
   --val: 100%;
-  flex: 1; height: 16px; margin: 0; background: transparent; cursor: pointer;
-  -webkit-appearance: none; appearance: none;
+  width: 0; height: 16px; margin: 0; opacity: 0; background: transparent; cursor: pointer;
+  -webkit-appearance: none; appearance: none; transition: width 0.2s ease, opacity 0.2s ease, margin 0.2s ease;
 }
+.pp-volume:hover .pp-range, .pp-range:focus-visible, .pp-range:active { width: 64px; opacity: 1; margin: 0 6px 0 2px; }
 .pp-range:focus { outline: none; }
 .pp-range::-webkit-slider-runnable-track {
-  height: 4px; border-radius: 4px;
-  background: linear-gradient(to right, var(--stats-primary) var(--val), var(--stats-progress-track) var(--val));
+  height: 3px; border-radius: 3px;
+  background: linear-gradient(to right, #fff var(--val), rgba(255, 255, 255, 0.3) var(--val));
 }
 .pp-range::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
-  background: var(--stats-primary); border: 2px solid #fff; box-sizing: border-box; transition: transform 0.15s ease;
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%;
+  background: #fff; border: none;
 }
-.pp-range:hover::-webkit-slider-thumb, .pp-range:focus-visible::-webkit-slider-thumb { transform: scale(1.2); }
-.pp-range:focus-visible::-webkit-slider-runnable-track { box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.25); }
 
-/* Actions: the sheet's button style, side by side */
-.pp-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
-.pp-actions .small-action-btn { height: 36px; padding: 0 14px; }
-.pp-actions .small-action-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
-.pp-actions .pp-stop:hover { border-color: var(--stats-primary); color: var(--stats-primary); background: rgba(225, 29, 72, 0.08); }
+/* Seek bar: along the video's bottom edge, a thin line while the controls
+   are hidden; thicker with a knob while they show. */
+.pp-seek {
+  /* The line is centred in a 14px strip; hidden controls leave it on the
+     video's bottom edge (the strip's lower half below it, clipped). */
+  position: absolute; left: 0; right: 0; bottom: -5.5px; z-index: 3; height: 14px; margin: 0;
+  cursor: pointer; touch-action: none;
+}
+.pp-seek:focus { outline: none; }
+.pp-seek::before, .pp-seek-fill {
+  content: ""; position: absolute; left: 0; top: 50%; height: 3px; border-radius: 3px; transform: translateY(-50%); transition: height 0.15s ease;
+}
+.pp-seek::before { right: 0; background: rgba(255, 255, 255, 0.25); }
+.pp-seek-fill { background: var(--yt-red); transition: height 0.15s ease, width 0.3s linear; }
+.pp-seek-fill::after {
+  content: ""; position: absolute; right: -6px; top: 50%; bottom: auto; left: auto; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--yt-red); transform: translateY(-50%) scale(0); transition: transform 0.15s ease;
+}
+/* With the controls up: inset from the edges (the bar itself, so a click's
+   position still maps onto the whole bar). Its line sits about 17px above
+   the video's bottom edge: the same gap as above the top buttons' icons.
+   The time and the buttons sit close above it
+   (.pp-ov-bottom's padding = this bottom + 11px). */
+.pp-seek { transition: left 0.25s, right 0.25s, bottom 0.25s; }
+.popup-embed.awake .pp-seek, .popup-embed.paused .pp-seek, .popup-embed:focus-within .pp-seek { left: 12px; right: 12px; bottom: 11.5px; }
+.popup-embed.awake .pp-seek-fill::after, .popup-embed.paused .pp-seek-fill::after, .popup-embed:focus-within .pp-seek-fill::after { transform: translateY(-50%) scale(0.75); }
+/* Thicker, with the full knob, under the pointer: only with the controls
+   up (never on the bare edge line). */
+.popup-embed:is(.awake, .paused, :focus-within) .pp-seek:hover::before,
+.popup-embed:is(.awake, .paused, :focus-within) .pp-seek:hover .pp-seek-fill,
+.pp-seek.dragging::before, .pp-seek.dragging .pp-seek-fill { height: 5px; }
+.popup-embed:is(.awake, .paused, :focus-within) .pp-seek:hover .pp-seek-fill::after,
+.pp-seek.dragging .pp-seek-fill::after, .pp-seek:focus-visible .pp-seek-fill::after { transform: translateY(-50%) scale(1); }
+.pp-seek.dragging .pp-seek-fill { transition: height 0.15s ease; }
 
 /* Action toast: the page version sits bottom-right at a fixed width; in the
    narrow popup span the width with equal gutters on both sides. */
@@ -280,60 +310,78 @@ body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(-
 .pp-pl-blank {
   display: flex; align-items: center; justify-content: center; color: var(--stats-text-secondary);
 }
+/* Select checkbox on a picture: a solid dark chip with a clear white ring,
+   readable on any thumbnail; picked, it fills red with a tick that pops in.
+   While selecting, unpicked pictures dim a little so the picked ones stand out. */
 .pp-check {
-  position: absolute; left: 6px; top: 6px; width: 20px; height: 20px; border-radius: 6px; box-sizing: border-box;
-  border: 2px solid #fff; background: rgba(0, 0, 0, 0.45);
+  position: absolute; left: 6px; top: 6px; z-index: 2;
+  width: 22px; height: 22px; border-radius: 7px; box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  background: rgba(10, 10, 10, 0.55);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transition: background 0.18s, border-color 0.18s, transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.picked .pp-check { background: var(--stats-primary); border-color: var(--stats-primary); }
+.history-item:hover .pp-check { background: rgba(10, 10, 10, 0.75); transform: scale(1.06); }
+.picked .pp-check {
+  background: var(--stats-primary); border-color: var(--stats-primary);
+  box-shadow: 0 2px 10px rgba(255, 0, 51, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.9);
+  transform: scale(1.08);
+}
 .picked .pp-check::after {
-  content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px;
-  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px;
+  border: solid #fff; border-width: 0 2.5px 2.5px 0; border-radius: 1px;
+  transform: rotate(45deg); animation: pp-tick 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
+@keyframes pp-tick { from { transform: rotate(45deg) scale(0); opacity: 0; } to { transform: rotate(45deg) scale(1); opacity: 1; } }
+/* Selecting: the unpicked pictures dim, the picked get a red ring */
+.history-item:has(.pp-check) .history-thumb,
+.history-item:has(.pp-check) .pp-pl-blank { transition: filter 0.2s, box-shadow 0.2s; }
+.history-item:has(.pp-check):not(.picked) .history-thumb { filter: brightness(0.7) saturate(0.85); }
+.history-item:has(.pp-check):not(.picked):hover .history-thumb { filter: brightness(0.85); }
+.history-item.picked .history-thumb { box-shadow: 0 0 0 2px var(--stats-primary); }
 .popup-list .history-item.picked { background: var(--stats-card-accent-bg); }
 .pp-pl-play { justify-content: flex-start; margin: 0 0 12px; }
 .pp-pl-play .header-pill-btn:disabled { opacity: 0.4; pointer-events: none; }
 .section-header .pp-tools .popup-refresh { width: 30px; height: 30px; }
 
-/* Keep the four most-used destinations beside the menu trigger. */
+/* Header: the title, then Home, Search and Player, then the menu button with
+   every view (those three too). The sheet's own buttons are hidden by id,
+   which its styles also use. */
 .ytt-popup .header-actions { margin-left: 8px; }
 .ytt-popup .header-actions > button { display: none !important; }
 .ytt-popup .header-actions > #nav-home,
-.ytt-popup .header-actions > #nav-browse,
-.ytt-popup .header-actions > #nav-playlists,
+.ytt-popup .header-actions > #nav-search,
 .ytt-popup .header-actions > #nav-player { display: flex !important; }
-.ytt-popup .header-actions { gap: 4px; }
-.ytt-popup .nav-btn { width: 30px; height: 30px; }
-.ytt-popup .nav-btn.active {
-  color: var(--stats-primary);
-  background: var(--stats-card-accent-bg);
-}
-.pp-nav-menu { position: relative; width: auto; cursor: default; }
+.pp-nav-menu { width: auto; cursor: default; }
 .pp-nav-menu .dropdown-menu {
-  position: absolute; top: calc(100% + 8px); left: auto; right: 0; z-index: 1000;
-  width: 230px; max-height: 470px; overflow-y: auto; padding: 8px;
-  border: 1px solid var(--stats-border); border-radius: 14px;
-  background: var(--stats-sidebar-bg); box-shadow: 0 12px 40px var(--stats-shadow);
-  opacity: 0; visibility: hidden; transform: translateY(8px) scale(0.98);
+  left: auto; right: 0; width: 230px; max-height: 540px; overflow-y: auto;
   transform-origin: top right;
-  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
   display: flex; flex-direction: column; gap: 4px;
 }
-.pp-nav-menu.open .dropdown-menu {
-  opacity: 1; visibility: visible; transform: translateY(0) scale(1);
-}
-.pp-nav-menu .dropdown-item {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px;
-  border: none; border-radius: 10px; background: none; color: var(--stats-text-secondary);
-  font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
+.pp-nav-menu .dropdown-item { cursor: pointer; border: none; background: none; width: 100%; font: inherit; font-size: 13px; text-align: left; }
 /* Hover is neutral so it can't be mistaken for the open view (accent). */
 .pp-nav-menu .dropdown-item:hover { background: var(--stats-delete-btn-bg); color: var(--stats-text-primary); }
 .pp-nav-menu .dropdown-item.active,
 .pp-nav-menu .dropdown-item.active:hover { background: var(--stats-card-accent-bg); color: var(--stats-primary); }
 .pp-nav-menu .dropdown-item svg { width: 18px; height: 18px; flex-shrink: 0; }
 .pp-nav-menu .dropdown-item .pp-key { margin-left: auto; font-size: 11px; opacity: 0.6; font-family: "Roboto Mono", monospace; }
-.pp-nav-menu .pp-menu-sep { height: 1px; background: var(--stats-border); margin: 6px 4px; }
+/* Group labels: a red tick, the name, and a rule running to the edge */
+.pp-nav-menu .pp-menu-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px 4px; user-select: none;
+  font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--stats-text-secondary);
+}
+.pp-nav-menu .pp-menu-head::before {
+  content: ""; width: 3px; height: 12px; border-radius: 2px; flex-shrink: 0;
+  background: var(--stats-primary); box-shadow: 0 0 8px rgba(255, 0, 51, 0.45);
+}
+.pp-nav-menu .pp-menu-head::after {
+  content: ""; flex: 1; height: 1px; margin-left: 2px;
+  background: linear-gradient(to right, var(--stats-border), transparent);
+}
+html[dark] .pp-nav-menu .pp-menu-head::after { background: linear-gradient(to right, rgba(255, 255, 255, 0.14), transparent); }
+.pp-nav-menu .pp-menu-head:not(:first-child) { margin-top: 8px; }
 .pp-nav-menu.open #pp-menu-btn { color: var(--stats-primary); background: rgba(255, 0, 51, 0.1); }
 .pp-nav-menu .dropdown-item.is-playing::after {
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--stats-primary); margin-left: 6px;
@@ -384,10 +432,11 @@ body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(-
 }
 .popup-view .pp-view-title {
   display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 !important;
-  font-size: 15px !important; font-weight: 700 !important; line-height: 1; color: var(--stats-text-primary);
+  font-size: 15px !important; font-weight: 700 !important; line-height: 1.3; color: var(--stats-text-primary);
   text-transform: none !important; letter-spacing: normal !important;
 }
-.pp-view-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Clipped for the "…", so its line is tall enough for g, y and p. */
+.pp-view-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; padding-bottom: 1px; }
 .pp-view-title .header-period-tag { flex-shrink: 0; white-space: nowrap; }
 .pp-view-head .pp-tools { flex-shrink: 0; gap: 6px; }
 .pp-view-head .popup-refresh { width: 30px; height: 30px; }
@@ -421,7 +470,8 @@ body > #stats-sidebar[inert] { filter: blur(6px) saturate(120%); }
 
 /* Channel */
 .pp-ch { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 2px; }
-.pp-ch-pic { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--stats-btn-bg); }
+.pp-ch-pic { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--yt-chip); }
+/* Until the picture has loaded, the grey circle holds its place. */
 .pp-ch-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .pp-ch-title { font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--stats-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-ch-subs { font-size: 12px; color: var(--stats-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -507,176 +557,148 @@ body > #stats-sidebar[inert] { filter: blur(6px) saturate(120%); }
 .pp-desc.open .pp-desc-more::before { font-size: 12px; }
 .pp-desc.empty .pp-desc-text, .pp-desc.empty .pp-desc-more { display: none; }
 
-/* Tabs: Up Next / Comments */
-.pp-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--stats-btn-bg); margin-bottom: 12px; }
+/* Tabs: Up Next / Comments, as YouTube's filter chips (the open one is
+   inverted), the same as the comment sort chips. */
+.pp-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .pp-tab {
-  height: 32px; border: none; border-radius: 9px; background: transparent; color: var(--stats-text-secondary);
-  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background 0.2s, color 0.2s;
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none; border-radius: 8px;
+  background: var(--yt-chip); color: var(--stats-text-primary);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background 0.2s, color 0.2s;
 }
-.pp-tab:hover { color: var(--stats-text-primary); }
-.pp-tab.active { background: var(--stats-card-bg); color: var(--stats-text-primary); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
-.pp-tab-n { color: var(--stats-text-secondary); font-weight: 600; margin-left: 2px; }
+.pp-tab:hover { background: var(--yt-chip-hover); }
+.pp-tab.active, .pp-tab.active:hover { background: var(--stats-text-primary); color: var(--stats-bg); }
+.pp-tab-n { font-size: 12px; font-weight: 400; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.pp-tab-n:empty { display: none; }
 
-/* Comments */
+/* Comments, as on YouTube: avatar, @name and age, the text, likes, and
+   the replies in YouTube's blue. */
 .pp-cm-head-row:empty { display: none; }
-.pp-cm-sort { display: flex; gap: 6px; margin-bottom: 10px; }
-.pp-cm-list, .pp-cm-sub { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.pp-cm-sub { margin-top: 10px; gap: 10px; }
-.pp-cm { display: flex; gap: 10px; min-width: 0; }
-.pp-cm-pic { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; object-fit: cover; background: var(--stats-btn-bg); }
+.pp-cm-sort { display: flex; gap: 8px; margin-bottom: 16px; }
+.pp-cm-list, .pp-cm-sub { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.pp-cm-sub { margin-top: 12px; gap: 14px; }
+.pp-cm { display: flex; gap: 12px; min-width: 0; }
+.pp-cm-pic { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; object-fit: cover; background: var(--yt-chip); }
 .pp-cm.reply .pp-cm-pic { width: 24px; height: 24px; }
 .pp-cm-body { flex: 1; min-width: 0; }
-.pp-cm-head { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
-.pp-cm-author { font-weight: 700; color: var(--stats-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pp-cm-author.creator { background: var(--stats-btn-hover); padding: 0 6px; border-radius: 100px; }
-.pp-cm-time { color: var(--stats-text-secondary); font-size: 11px; white-space: nowrap; }
-.pp-cm-text { margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--stats-text-primary); white-space: pre-wrap; word-break: break-word; }
+.pp-cm-head { display: flex; gap: 6px; align-items: baseline; font-size: 13px; line-height: 18px; }
+.pp-cm-author { font-weight: 500; color: var(--stats-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-cm-author.creator { background: var(--yt-chip-hover); padding: 0 6px; border-radius: 100px; }
+.pp-cm-time { color: var(--stats-text-secondary); font-size: 12px; white-space: nowrap; }
+.pp-cm-text { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--stats-text-primary); white-space: pre-wrap; word-break: break-word; }
 .pp-cm-emoji { width: 20px; height: 20px; vertical-align: -5px; margin: 0 1px; object-fit: contain; }
-.pp-cm-link { color: #3ea6ff; text-decoration: none; }
-.pp-cm-link:hover { text-decoration: underline; }
-html:not([dark]) .pp-cm-link { color: #065fd4; }
-.pp-cm-foot { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--stats-text-secondary); font-size: 11px; }
-.pp-cm-foot svg { width: 13px; height: 13px; }
-.pp-cm-replies, .pp-cm-more {
-  display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 4px 8px 4px 4px; border: none; border-radius: 100px;
-  background: transparent; color: var(--stats-primary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+/* Links and timestamps: YouTube's blue, a soft highlight on hover. */
+.pp-cm-link {
+  color: var(--yt-link); text-decoration: none; font-weight: 500; border-radius: 4px;
+  padding: 0 2px; margin: 0 -2px; transition: background 0.15s;
 }
-.pp-cm-replies:hover, .pp-cm-more:hover { background: rgba(225, 29, 72, 0.1); }
-.pp-cm-replies svg { width: 16px; height: 16px; transition: transform 0.2s; }
+.pp-cm-link:hover { background: var(--yt-link-bg); }
+.pp-cm-link.url svg { width: 12px; height: 12px; margin-left: 2px; vertical-align: -1px; }
+.pp-cm-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--stats-text-secondary); font-size: 12px; }
+.pp-cm-foot svg { width: 16px; height: 16px; }
+.pp-cm-like {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-left: -8px; padding: 0 10px 0 8px;
+  border: none; border-radius: 16px; background: transparent; color: var(--stats-text-secondary);
+  font: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+button.pp-cm-like { cursor: pointer; transition: background 0.15s, color 0.15s; }
+button.pp-cm-like:hover { background: var(--yt-chip); color: var(--stats-text-primary); }
+button.pp-cm-like:disabled { cursor: default; }
+.pp-cm-like.on { color: var(--stats-text-primary); }
+.pp-cm-like.on svg { fill: currentColor; }
+.pp-cm-replies, .pp-cm-more {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; margin: 6px 0 0 -12px; padding: 0 14px 0 10px;
+  border: none; border-radius: 18px; background: transparent; color: var(--yt-link);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background 0.15s;
+}
+.pp-cm-more { margin-left: 24px; padding-left: 14px; }
+.pp-cm-replies:hover, .pp-cm-more:hover { background: var(--yt-link-bg); }
+.pp-cm-replies:disabled, .pp-cm-more:disabled { opacity: 0.6; cursor: default; }
+.pp-cm-replies svg { width: 18px; height: 18px; transition: transform 0.2s; }
 .pp-cm-replies.open svg { transform: rotate(180deg); }
 .pp-cm-status, .pp-cm-note { padding: 14px 0; text-align: center; font-size: 12px; color: var(--stats-text-secondary); list-style: none; }
 .pp-cm-status:empty { display: none; }
 
 .pp-sort {
-  height: 30px; padding: 0 12px; border-radius: 100px; border: 1px solid var(--stats-border);
-  background: var(--stats-btn-bg); color: var(--stats-text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  height: 32px; padding: 0 12px; border-radius: 8px; border: none;
+  background: var(--yt-chip); color: var(--stats-text-primary); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
 }
-.pp-sort:hover { background: var(--stats-btn-hover); }
+.pp-sort:hover { background: var(--yt-chip-hover); }
 .pp-sort.on { background: var(--stats-text-primary); border-color: var(--stats-text-primary); color: var(--stats-bg); }
 
-/* Give the popup's primary view room for its history list. */
-.ytt-popup .stats-header {
-  padding: 14px 18px 12px;
-  background: var(--stats-bg);
+/* ─── Home / Search: YouTube's filter chips over a feed ─── */
+.pp-fchips {
+  display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -20px 14px; padding: 0 20px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 24px), transparent);
+          mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 24px), transparent);
 }
-.ytt-popup .header-view-title h2 {
-  font-size: 16px;
-  letter-spacing: -0.35px;
+.pp-fchips::-webkit-scrollbar { display: none; }
+.pp-fchips.dragging { cursor: grabbing; user-select: none; }
+.pp-fchips.dragging * { pointer-events: none; }
+.pp-fchip {
+  flex-shrink: 0; height: 30px; padding: 0 12px; border: none; border-radius: 8px; white-space: nowrap;
+  background: var(--stats-btn-bg); color: var(--stats-text-primary);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.2s, color 0.2s;
 }
-.ytt-popup .header-actions { gap: 8px; }
-.ytt-popup:not(.popup-extra) .stats-body {
-  padding: 16px 18px 22px;
-  background: var(--stats-body-bg);
-}
-.ytt-popup:not(.popup-extra) .stats-dashboard {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.5fr);
-  gap: 8px;
-  margin-bottom: 18px;
-}
-.ytt-popup:not(.popup-extra) .stats-dashboard .stat-card {
-  min-width: 0;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 10px;
-  border-radius: 14px;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.045);
-}
-.ytt-popup:not(.popup-extra) .stats-dashboard .stat-card.accent {
-  background: linear-gradient(145deg, rgba(225, 29, 72, 0.12), rgba(225, 29, 72, 0.04));
-  border-color: rgba(225, 29, 72, 0.24);
-}
-.ytt-popup:not(.popup-extra) .stats-dashboard .stat-label {
-  min-width: 0;
-  font-size: 9px;
-  line-height: 1.25;
-  letter-spacing: 0.35px;
-  white-space: nowrap;
-}
-.ytt-popup:not(.popup-extra) .stats-dashboard .stat-card span:not(.stat-label) {
-  font-size: clamp(16px, 4.2vw, 20px);
-  line-height: 1.15;
-  letter-spacing: -0.6px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.ytt-popup:not(.popup-extra) #history-title {
-  margin: 0 !important;
-  font-size: 14px !important;
-  letter-spacing: -0.1px !important;
-  text-transform: none !important;
-}
-.ytt-popup .popup-list .history-item:focus-within .item-actions { opacity: 1; }
-.ytt-popup button:focus-visible,
-.ytt-popup input:focus-visible,
-.ytt-popup select:focus-visible,
-.ytt-popup [tabindex]:focus-visible {
-  outline: 2px solid rgba(225, 29, 72, 0.72);
-  outline-offset: 2px;
-}
-.ytt-popup .pp-nav-menu.open #pp-menu-btn {
-  color: var(--stats-primary);
-  background: var(--stats-card-accent-bg);
-}
+.pp-fchip:hover { background: var(--stats-btn-hover); }
+.pp-fchip.on, .pp-fchip.on:hover { background: var(--stats-text-primary); color: var(--stats-bg); }
+.pp-fchip:focus-visible { outline: 2px solid var(--stats-primary); outline-offset: 1px; }
+.ytt-search-row + .pp-fchips { margin-top: -2px; }
 
-/* Home dashboard */
-.pp-home-overview { margin: 0 0 16px; }
-.pp-home-overview-head {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 10px;
+/* The layout switch in a list header */
+.pp-view-head .ytt-view-toggle { margin-right: 2px; }
+
+/* YouTube playlist cards: the count reads "43" or "Mix" */
+.pp-yt-pl .pp-pl-count b { font-size: 11px; font-weight: 700; }
+
+/* ─── Search before searching ─── */
+.pp-search-idle {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+  padding: 28px 16px 12px;
 }
-.pp-home-eyebrow {
-  color: var(--stats-text-secondary); font-size: 9px; font-weight: 700; letter-spacing: 0.8px;
+.pp-idle-art { width: 210px; height: auto; margin-bottom: 10px; overflow: visible; }
+.pp-art-shadow { fill: var(--stats-text-primary); opacity: 0.06; }
+.pp-art-card { fill: var(--stats-card-bg); stroke: var(--stats-border); stroke-width: 2; }
+.pp-art-screen { fill: var(--stats-chart-bar-bg); stroke: var(--stats-border); stroke-width: 1.5; }
+.pp-art-accent { fill: var(--stats-primary); }
+.pp-art-line { fill: var(--stats-text-secondary); opacity: 0.35; }
+.pp-art-line.soft { opacity: 0.18; }
+.pp-art-lens { fill: var(--stats-bg); stroke: var(--stats-primary); stroke-width: 6; }
+.pp-art-glass { fill: var(--stats-primary); opacity: 0.12; }
+.pp-art-shine { stroke: var(--stats-primary); stroke-width: 3; stroke-linecap: round; opacity: 0.7; }
+.pp-art-handle { stroke: var(--stats-primary); stroke-width: 9; stroke-linecap: round; }
+.pp-art-dot { fill: var(--stats-primary); opacity: 0.45; }
+.pp-art-spark { stroke: var(--stats-text-secondary); stroke-width: 2; stroke-linecap: round; opacity: 0.5; }
+.pp-search-idle .pp-empty-text { max-width: 300px; }
+
+/* Floating player button: lit while the picture is floating */
+#pp-float.on { color: var(--stats-primary); }
+
+/* Suggested videos, under the player for a video played on its own. */
+#pp-related-section { margin-top: 14px; }
+
+/* Autoplay: a small switch beside the volume, as on YouTube's player. */
+.pp-autoplay { position: relative; display: flex; align-items: center; height: 32px; padding: 0 6px; cursor: pointer; }
+.pp-autoplay input { position: absolute; opacity: 0; width: 0; height: 0; }
+.pp-ap-track {
+  position: relative; width: 34px; height: 14px; border-radius: 14px;
+  background: var(--stats-progress-track); transition: background 0.2s;
 }
-.pp-home-title { margin: 4px 0 0; color: var(--stats-text-primary); font-size: 17px; font-weight: 700; }
-.pp-home-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.pp-home-metric {
-  min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 11px 10px;
-  border: 1px solid var(--stats-border); border-radius: 14px; background: var(--stats-card-bg);
+.pp-ap-knob {
+  position: absolute; top: 50%; left: 0; width: 20px; height: 20px; margin-top: -10px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--stats-text-secondary); color: var(--stats-bg, #fff);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.2s, background 0.2s;
 }
-.pp-home-metric.accent {
-  border-color: rgba(225, 29, 72, 0.24);
-  background: linear-gradient(145deg, rgba(225, 29, 72, 0.12), rgba(225, 29, 72, 0.04));
-}
-.pp-home-metric-label {
-  overflow: hidden; color: var(--stats-text-secondary); font-size: 9px; line-height: 1.2;
-  text-overflow: ellipsis; white-space: nowrap;
-}
-.pp-home-metric-value {
-  overflow: hidden; color: var(--stats-text-primary); font-family: "Roboto Mono", monospace;
-  font-size: 18px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.15;
-  text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
-}
-.pp-home-metric.accent .pp-home-metric-value { color: var(--stats-primary); }
-.pp-home-search { margin-bottom: 16px; }
-.pp-home-search .list-search-input { padding-right: 44px; }
-.pp-home-search-submit {
-  position: absolute; top: 50%; right: 5px; display: flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; padding: 0; transform: translateY(-50%);
-  border: 0; border-radius: 9px; background: transparent; color: var(--stats-text-secondary); cursor: pointer;
-}
-.pp-home-search-submit:hover { background: var(--stats-btn-hover); color: var(--stats-primary); }
-.pp-home-search-submit svg { width: 17px; height: 17px; }
-.pp-home-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px;
-}
-.pp-home-grid .history-item {
-  min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0;
-  margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--stats-border);
-  border-radius: 14px; background: var(--stats-card-bg);
-}
-.pp-home-grid .history-item:hover {
-  transform: translateY(-1px); border-color: rgba(225, 29, 72, 0.3); background: var(--stats-card-bg);
-}
-.pp-home-grid .popup-thumb-wrap { width: 100%; align-self: auto; }
-.pp-home-grid .history-thumb { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
-.pp-home-grid .history-info {
-  box-sizing: border-box; display: flex; flex-direction: column; width: 100%; min-height: 82px;
-  padding: 9px 10px 10px;
-}
-.pp-home-grid .video-title {
-  font-size: 12px; line-height: 1.35; -webkit-line-clamp: 2; line-clamp: 2;
-}
-.pp-home-grid .video-meta { margin: auto 0 0; padding-top: 6px; }
-.pp-home-grid .video-meta .video-channel { margin: 0; }
-.pp-home-grid .item-actions { right: 8px; bottom: 8px; }
-.pp-home-grid .loading-row,
-.pp-home-grid .empty-row { grid-column: 1 / -1; }
+.pp-ap-knob svg { width: 10px; height: 10px; }
+/* On: YouTube's look, a light track and a white knob with a dark play icon. */
+.pp-autoplay input:checked + .pp-ap-track { background: var(--yt-chip-hover); }
+.pp-autoplay input:checked + .pp-ap-track .pp-ap-knob { transform: translateX(14px); background: var(--stats-text-primary); color: var(--stats-bg); }
+.pp-autoplay input:focus-visible + .pp-ap-track { box-shadow: 0 0 0 3px var(--yt-chip-hover); }
+
+/* Autoplay over the video: white, as YouTube's own switch. */
+.pp-ov .pp-autoplay { height: 40px; }
+.pp-ov .pp-ap-track { background: rgba(255, 255, 255, 0.3); }
+.pp-ov .pp-ap-knob { background: #ddd; color: #333; }
+.pp-ov .pp-autoplay input:checked + .pp-ap-track { background: rgba(255, 255, 255, 0.5); }
+.pp-ov .pp-autoplay input:checked + .pp-ap-track .pp-ap-knob { background: #fff; color: #0f0f0f; }

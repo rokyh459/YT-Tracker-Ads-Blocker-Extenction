@@ -62,6 +62,7 @@ let keybindSettings = {
   navSettings: "Alt+T",
   navShortcuts: "Alt+Y",
   navBrowse: "Alt+G",
+  navSearch: "Alt+K",
   navSubscriptions: "Alt+J",
   navPlaylists: "Alt+L",
   navPlayer: "Alt+P",

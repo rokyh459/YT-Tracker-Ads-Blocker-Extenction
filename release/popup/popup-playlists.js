@@ -160,7 +160,7 @@
               icon: "playlistAdd",
               title: "This playlist is empty",
               text: "Use the playlist button on any video to add it here.",
-              actions: [{ label: "Find videos", primary: true, onClick: () => showView("browse") }],
+              actions: [{ label: "Find videos", primary: true, onClick: () => showView("home") }],
             }),
           ]),
     );
@@ -241,6 +241,7 @@
       <div class="pp-view-head">
         <h3 class="pp-view-title"><span class="pp-view-name">Your playlists</span><span id="pp-pl-total" class="header-period-tag">0</span></h3>
         <div class="pp-tools">
+          ${yttViewToggleHTML()}
           <button class="delete-video-btn popup-refresh" id="pp-pl-import" title="Save a YouTube playlist">${ICONS.link}</button>
           <button class="delete-video-btn popup-refresh" id="pp-pl-select" title="Select playlists to merge or delete">${ICONS.select}</button>
           <button class="delete-video-btn popup-refresh" id="pp-pl-new" title="New playlist">${ICONS.plus}</button>
@@ -252,7 +253,7 @@
         <button class="header-pill-btn muted" id="pp-pl-delete">Delete</button>
         <button class="pp-bar-x" id="pp-pl-cancel" title="Done selecting">${ICONS.close}</button>
       </div>
-      <ul id="pp-playlists" class="popup-list"></ul>`,
+      <ul id="pp-playlists" class="popup-list ytt-cardable"></ul>`,
     bind,
   });
 
@@ -265,6 +266,7 @@
       <div class="pp-view-head">
         <h3 class="pp-view-title"><span id="pp-pl-name" class="pp-view-name"></span><span id="pp-pl-meta" class="header-period-tag"></span></h3>
         <div class="pp-tools">
+          ${yttViewToggleHTML()}
           <button class="delete-video-btn popup-refresh hidden" id="pp-pl-sync" title="Get new videos from YouTube">${ICONS.refresh}</button>
           <button class="delete-video-btn popup-refresh" id="pp-pl-rename" title="Rename">${ICONS.edit}</button>
           <button class="delete-video-btn popup-refresh" id="pp-v-select" title="Select videos to remove">${ICONS.select}</button>
@@ -280,7 +282,7 @@
         <button class="header-pill-btn" id="pp-v-remove">Remove</button>
         <button class="pp-bar-x" id="pp-v-cancel" title="Done selecting">${ICONS.close}</button>
       </div>
-      <ul id="pp-pl-videos" class="popup-list"></ul>`,
+      <ul id="pp-pl-videos" class="popup-list ytt-cardable"></ul>`,
   });
 
   function bind() {

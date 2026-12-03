@@ -35,8 +35,24 @@
 
     // Throttle MutationObserver calls to applyDislikeCountState
     let dislikeMutationTimer = null;
-    const observer = new MutationObserver(() => {
+    // YouTube changes the DOM many times between two frames; the checks
+    // below scan the whole page, so they run once per frame, just before it
+    // paints (nothing shows any earlier than it would have).
+    let frameQueued = false;
+    const onFrame = () => {
+        frameQueued = false;
         if (shortsBlockerSettings.enabled) blockShorts();
+        // Ensure UI is re-injected if YouTube's SPA wipes it
+        injectStatsUI();
+        if (typeof applyFloatingPlayerState === 'function') applyFloatingPlayerState();
+    };
+    const observer = new MutationObserver(() => {
+        if (!frameQueued) {
+            frameQueued = true;
+            // Background tabs get no frames: there, right after this batch.
+            if (document.hidden) setTimeout(onFrame, 0);
+            else requestAnimationFrame(onFrame);
+        }
 
         // Throttle dislike checks: at most once every 100ms from mutations
         if (!dislikeMutationTimer) {
@@ -45,10 +61,6 @@
                 applyDislikeCountState();
             }, 100);
         }
-
-        // Ensure UI is re-injected if YouTube's SPA wipes it
-        injectStatsUI();
-        if (typeof applyFloatingPlayerState === 'function') applyFloatingPlayerState();
     });
 
     observer.observe(document.documentElement, {

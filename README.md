@@ -128,7 +128,7 @@ YouTube Time Tracker includes custom global and in-page hotkeys for rapid naviga
     <tr>
       <td><b>Floating Video (PiP)</b></td>
       <td align="center"><code>Alt + F</code></td>
-      <td>Toggle floating video player window (<code>Ctrl+Shift+F</code> on Linux)</td>
+      <td>Toggle Chrome's picture-in-picture, also for the popup's background player with no YouTube tab open (<code>Ctrl+Shift+F</code> on Linux)</td>
     </tr>
     <tr>
       <td><b>Shorts Blocker</b></td>

@@ -13,6 +13,14 @@
   sidebar.insertAdjacentHTML("beforeend", getSidebarHTML());
   document.body.appendChild(sidebar);
 
+  // The charts' hover tooltip (on YouTube, injectStatsUI makes it).
+  if (!document.getElementById("stats-tooltip")) {
+    const tooltip = document.createElement("div");
+    tooltip.id = "stats-tooltip";
+    tooltip.className = "stats-tooltip";
+    document.body.appendChild(tooltip);
+  }
+
   // The sheet's open/close logic expects its floating toggle button.
   const btn = document.createElement("div");
   btn.id = "stats-toggle-btn";

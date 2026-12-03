@@ -207,6 +207,9 @@ const ytWatch = (() => {
 
   // ─── Comments ───
 
+  // A comment's like / unlike: an action token for perform_comment_action.
+  const actionOf = (cmd) => (cmd ? find(cmd, "performCommentActionEndpoint")?.action || null : null);
+
   function readComment(item, ents) {
     // Newer: a commentViewModel pointing at an entity with the details.
     let vm = item?.commentViewModel;
@@ -217,6 +220,10 @@ const ytWatch = (() => {
       const p = e.properties || {};
       const a = e.author || {};
       const t = e.toolbar || {};
+      // Liking: the commands are in the toolbar's surface entity, whether
+      // it's liked in its state entity.
+      const surface = ents.get(vm.toolbarSurfaceKey)?.value || {};
+      const state = ents.get(vm.toolbarStateKey)?.value || {};
       return {
         id: p.commentId || vm.commentId || vm.commentKey,
         author: a.displayName || "",
@@ -225,6 +232,10 @@ const ytWatch = (() => {
         parts: partsFromAttributed(p.content),
         time: p.publishedTime || "",
         likes: t.likeCountNotliked || t.likeCountA11y || "",
+        likesLiked: t.likeCountLiked || "",
+        liked: state.likeState === "TOGGLE_STATE_LIKE",
+        likeAction: actionOf(surface.likeCommand),
+        unlikeAction: actionOf(surface.unlikeCommand),
         // "3", or "1.2K" for many: keep the text, and a number when it is one.
         replies: +String(t.replyCount || "").replace(/[^\d]/g, "") || 0,
         repliesText: String(t.replyCount || ""),
@@ -235,6 +246,7 @@ const ytWatch = (() => {
     // Older: a commentRenderer with everything inline.
     const c = item?.commentRenderer || item?.comment?.commentRenderer;
     if (!c) return null;
+    const likeBtn = find(c.actionButtons, "likeButton")?.toggleButtonRenderer || {};
     return {
       id: c.commentId,
       author: textOf(c.authorText),
@@ -243,6 +255,10 @@ const ytWatch = (() => {
       parts: partsFromRuns(c.contentText),
       time: textOf(c.publishedTimeText),
       likes: textOf(c.voteCount),
+      likesLiked: "",
+      liked: !!(likeBtn.isToggled || c.isLiked),
+      likeAction: actionOf(likeBtn.defaultServiceEndpoint),
+      unlikeAction: actionOf(likeBtn.toggledServiceEndpoint),
       replies: c.replyCount || 0,
       repliesText: c.replyCount ? String(c.replyCount) : "",
       isCreator: !!c.authorIsChannelOwner,
@@ -310,7 +326,7 @@ const ytWatch = (() => {
     const page = await ytData.fetchPage(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`);
     if (!page.data) throw new Error("Couldn't read the video's page");
     cfg = page.cfg;
-    return { ...readWatch(page.data, videoId), signedIn: !!page.cfg.loggedIn };
+    return { ...readWatch(page.data, videoId), related: ytData.relatedOf(page.data), signedIn: !!page.cfg.loggedIn };
   }
   const needCfg = async (videoId) => cfg || (await watchInfo(videoId), cfg);
 
@@ -321,6 +337,14 @@ const ytWatch = (() => {
   async function rate(videoId, kind) {
     const endpoint = kind === "like" ? "like/like" : kind === "dislike" ? "like/dislike" : "like/removelike";
     await ytData.api(await needCfg(videoId), endpoint, { target: { videoId } });
+  }
+
+  // Like or unlike a comment, with the action its data came with.
+  async function rateComment(action, videoId) {
+    if (!action) throw new Error("YouTube didn't send a like button for this comment");
+    const res = await ytData.api(await needCfg(videoId), "comment/perform_comment_action", { actions: [action] });
+    const st = find(res, "actionResults")?.[0]?.status;
+    if (st && st !== "STATUS_SUCCEEDED") throw new Error("YouTube didn't take the like");
   }
 
   async function subscribe(channelId, on, videoId) {
@@ -338,7 +362,7 @@ const ytWatch = (() => {
     if (res.status && res.status !== "STATUS_SUCCEEDED") throw new Error("YouTube didn't save that");
   }
 
-  return { readWatch, readComments, readSaveTargets, watchInfo, comments, rate, subscribe, saveTargets, setSaved };
+  return { readWatch, readComments, readSaveTargets, watchInfo, comments, rate, rateComment, subscribe, saveTargets, setSaved };
 })();
 
 if (typeof module !== "undefined") module.exports = ytWatch;

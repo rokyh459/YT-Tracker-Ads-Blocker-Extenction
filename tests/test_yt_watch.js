@@ -186,7 +186,7 @@ const commentsNew = {
         continuationItems: [
           {
             commentThreadRenderer: {
-              commentViewModel: { commentViewModel: { commentKey: "ck1", commentId: "c1" } },
+              commentViewModel: { commentViewModel: { commentKey: "ck1", commentId: "c1", toolbarStateKey: "ts1", toolbarSurfaceKey: "tf1" } },
               replies: {
                 commentRepliesRenderer: {
                   contents: [{ continuationItemRenderer: { button: { buttonRenderer: { command: { continuationCommand: { token: "REPLIES_1" } } } } } }],
@@ -211,7 +211,19 @@ const commentsNew = {
               key: "ck1",
               properties: { commentId: "c1", content: { content: "First!\nreally" }, publishedTime: "1 day ago" },
               author: { displayName: "@viewer", avatarThumbnailUrl: "https://yt3.ggpht.com/v", isCreator: false, isVerified: true },
-              toolbar: { likeCountNotliked: "1.2K", replyCount: "3" },
+              toolbar: { likeCountNotliked: "1.2K", likeCountLiked: "1.2K", replyCount: "3" },
+            },
+          },
+        },
+        // Liking: whether it's liked, and the like / unlike actions.
+        { entityKey: "ts1", payload: { engagementToolbarStateEntityPayload: { key: "ts1", likeState: "TOGGLE_STATE_LIKE" } } },
+        {
+          entityKey: "tf1",
+          payload: {
+            engagementToolbarSurfaceEntityPayload: {
+              key: "tf1",
+              likeCommand: { innertubeCommand: { performCommentActionEndpoint: { action: "LIKE_C1" } } },
+              unlikeCommand: { innertubeCommand: { performCommentActionEndpoint: { action: "UNLIKE_C1" } } },
             },
           },
         },
@@ -245,6 +257,10 @@ assert.deepStrictEqual(cm.items[0], {
   parts: [{ text: "First!\nreally" }],
   time: "1 day ago",
   likes: "1.2K",
+  likesLiked: "1.2K",
+  liked: true,
+  likeAction: "LIKE_C1",
+  unlikeAction: "UNLIKE_C1",
   replies: 3,
   repliesText: "3",
   isCreator: false,
@@ -252,6 +268,7 @@ assert.deepStrictEqual(cm.items[0], {
   repliesToken: "REPLIES_1",
 });
 assert.strictEqual(cm.items[1].isCreator, true);
+assert.strictEqual(cm.items[1].likeAction, null, "no like action without its surface entity (signed out)");
 assert.strictEqual(cm.items[1].replies, 0);
 assert.strictEqual(cm.next, "MORE_1");
 

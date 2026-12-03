@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Floating player</title>
+  <link rel="stylesheet" href="float.css">
+</head>
+<body data-state="loading">
+  <main class="stage">
+    <!-- The real player: it plays here while this window is open. -->
+    <iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe>
+
+    <div class="panel loading">
+      <span class="spinner"></span>
+      <p>Loading the player…</p>
+    </div>
+
+    <div class="panel floating">
+      <span class="badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2.5"/><rect x="11.5" y="11" width="8" height="6" rx="1.2" fill="currentColor"/></svg>
+      </span>
+      <strong>Floating on top</strong>
+      <small>Close the floating video to stop floating. The sound carries on in the background.</small>
+      <button id="back" type="button">Bring it back here</button>
+    </div>
+
+    <div class="panel error">
+      <strong>Couldn't float the video</strong>
+      <small id="error-text"></small>
+      <button id="dismiss" type="button">OK</button>
+    </div>
+  </main>
+  <script src="float.js"></script>
+</body>
+</html>

@@ -8,19 +8,31 @@ const ytData = (() => {
   const textOf = (t) =>
     !t ? "" : typeof t === "string" ? t : t.simpleText || t.content || (t.runs || []).map((r) => r.text).join("");
 
-  // Videos in a chunk of page data, skipping ids already in `seen`.
-  function collectVideos(root, seen = new Set()) {
+  const bigThumb = (thumbs) => {
+    let url = (thumbs || []).at(-1)?.url || "";
+    return url.startsWith("//") ? "https:" + url : url;
+  };
+
+  // Videos in a chunk of page data, skipping ids already in `seen`. With
+  // { playlists: true } playlists and mixes come too, as
+  // { kind: "playlist", id: listId, firstVideo, count, thumbnail, ... }.
+  function collectVideos(root, seen = new Set(), { playlists = false } = {}) {
     const out = [];
     const add = (v) => {
-      if (!v.id || seen.has(v.id)) return;
-      seen.add(v.id);
+      const key = v.kind === "playlist" ? "pl:" + v.id : v.id;
+      if (!v.id || seen.has(key)) return;
+      seen.add(key);
       out.push(v);
     };
     (function walk(o) {
       if (!o || typeof o !== "object") return;
       if (Array.isArray(o)) return o.forEach(walk);
+      if (playlists) {
+        const pl = playlistOf(o);
+        if (pl) return void add(pl);
+      }
       // Search results, channel pages, playlists (and the watch page's list).
-      const vr = o.videoRenderer || o.playlistVideoRenderer || o.playlistPanelVideoRenderer;
+      const vr = o.videoRenderer || o.playlistVideoRenderer || o.playlistPanelVideoRenderer || o.compactVideoRenderer;
       if (vr?.videoId) {
         add({
           id: vr.videoId,
@@ -58,6 +70,87 @@ const ytData = (() => {
       Object.values(o).forEach(walk);
     })(root);
     return out;
+  }
+
+  // A playlist or mix card: the newer lockup (search, home) or the older
+  // playlistRenderer / radioRenderer. null for anything else.
+  function playlistOf(o) {
+    const lv = o.lockupViewModel;
+    if (lv?.contentId && /PLAYLIST|PODCAST/.test(lv.contentType || "")) {
+      const md = lv.metadata?.lockupMetadataViewModel;
+      const parts = (md?.metadata?.contentMetadataViewModel?.metadataRows || [])
+        .flatMap((r) => (r.metadataParts || []).map((p) => textOf(p.text)))
+        .filter(Boolean);
+      const img = lv.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel || lv.contentImage?.thumbnailViewModel;
+      const badge = JSON.stringify(img?.overlays || []).match(/"text":"([^"]+)"/)?.[1] || "";
+      const cmd = lv.rendererContext?.commandContext?.onTap?.innertubeCommand || {};
+      const firstVideo = cmd.watchEndpoint?.videoId || JSON.stringify(md || {}).match(/"videoId":"([\w-]{11})"/)?.[1] || "";
+      const isMix = /^RD/.test(lv.contentId) || /^mix$/i.test(badge);
+      // The byline is "<channel> · Playlist"; the rows after it are a few of
+      // its videos and "View full playlist".
+      const channel = parts[0] && !/^(Playlist|Mix|Podcast|Course)$/i.test(parts[0]) ? parts[0] : isMix ? "YouTube" : "";
+      return {
+        kind: "playlist",
+        id: lv.contentId,
+        title: textOf(md?.title),
+        channel,
+        count: badge,
+        mix: isMix,
+        firstVideo,
+        thumbnail: bigThumb(img?.image?.sources),
+      };
+    }
+    const pr = o.playlistRenderer || o.radioRenderer || o.compactRadioRenderer || o.gridPlaylistRenderer;
+    if (pr?.playlistId) {
+      const isMix = !!(o.radioRenderer || o.compactRadioRenderer) || /^RD/.test(pr.playlistId);
+      const count = textOf(pr.videoCountText) || (pr.videoCount ? `${pr.videoCount} videos` : "") || (isMix ? "Mix" : "");
+      return {
+        kind: "playlist",
+        id: pr.playlistId,
+        title: textOf(pr.title),
+        channel: textOf(pr.shortBylineText || pr.longBylineText) || (isMix ? "YouTube" : ""),
+        count: /^\d+$/.test(count) ? `${count} videos` : count,
+        mix: isMix,
+        firstVideo: pr.navigationEndpoint?.watchEndpoint?.videoId || "",
+        thumbnail: bigThumb((pr.thumbnails?.[0] || pr.thumbnail)?.thumbnails),
+      };
+    }
+    return null;
+  }
+
+  // The filter chips over a feed (home: All, Music, Gaming...; search: All,
+  // Videos, Recently uploaded...; a channel: Latest, Popular, Oldest). Only the
+  // first chip bar found. Each: { text, selected, token, endpoint } where
+  // token + endpoint ask youtubei for that filter's first batch.
+  function collectChips(root) {
+    let chips = null;
+    const chipOf = (c) => {
+      const r = c.chipCloudChipRenderer;
+      const vm = c.chipViewModel;
+      const text = r ? textOf(r.text) : vm?.text;
+      if (!text) return null;
+      const ep = r ? r.navigationEndpoint : vm.tapCommand?.innertubeCommand;
+      const token = ep?.continuationCommand?.token || null;
+      const api = ep?.commandMetadata?.webCommandMetadata?.apiUrl || "";
+      return {
+        text,
+        selected: !!(r ? r.isSelected : vm.selected),
+        token,
+        endpoint: /search/.test(api) ? "search" : "browse",
+      };
+    };
+    (function walk(o) {
+      if (chips || !o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      const group = o.chipCloudRenderer || o.feedFilterChipBarRenderer || o.chipBarViewModel;
+      if (group) {
+        const list = (group.chips || group.contents || []).map(chipOf).filter(Boolean);
+        if (list.length) chips = list;
+        return;
+      }
+      Object.values(o).forEach(walk);
+    })(root);
+    return chips || [];
   }
 
   // The token for the next batch: the last "load more" item in this chunk.
@@ -190,6 +283,20 @@ const ytData = (() => {
     return { title, videos };
   }
 
+  // The suggested videos beside a watch page's video.
+  const relatedOf = (data) => collectVideos(data?.contents?.twoColumnWatchNextResults?.secondaryResults || {});
+  async function fetchRelated(videoId) {
+    const { data } = await fetchPage(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`);
+    return relatedOf(data);
+  }
+  // A mix has no end: watching from its last video gives the next batch.
+  async function fetchMixFrom(listId, videoId) {
+    const { data } = await fetchPage(
+      `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&list=${encodeURIComponent(listId)}`,
+    );
+    return collectVideos(data?.contents?.twoColumnWatchNextResults?.playlist?.playlist?.contents || []);
+  }
+
   // Channels in a chunk of page data (the subscriptions list).
   function collectChannels(root, seen = new Set()) {
     const out = [];
@@ -237,8 +344,8 @@ const ytData = (() => {
   }
 
   return {
-    textOf, collectVideos, collectChannels, nextToken, jsonAfter, fetchPage, fetchMore, api,
-    playlistIdFrom, fetchPlaylist, fetchSubscriptions,
+    textOf, collectVideos, collectChips, collectChannels, nextToken, jsonAfter, fetchPage, fetchMore, api,
+    playlistIdFrom, fetchPlaylist, fetchSubscriptions, relatedOf, fetchRelated, fetchMixFrom,
   };
 })();
 

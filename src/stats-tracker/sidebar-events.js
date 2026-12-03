@@ -655,6 +655,7 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
             navSettings: "Alt+T",
             navShortcuts: "Alt+Y",
             navBrowse: "Alt+G",
+            navSearch: "Alt+K",
             navSubscriptions: "Alt+J",
             navPlaylists: "Alt+L",
             navPlayer: "Alt+P",
@@ -1742,7 +1743,8 @@ function renderKeybinds() {
       title: "Extension Popup",
       actions: [
         { id: "openMenu", label: "Views Menu", desc: "Open the popup's list of views", icon: icons.menu },
-        { id: "navBrowse", label: "Browse YouTube", desc: "Recommendations and search in the popup", icon: icons.search },
+        { id: "navBrowse", label: "Home", desc: "YouTube's home feed in the popup", icon: icons.home },
+        { id: "navSearch", label: "Search", desc: "Search YouTube in the popup", icon: icons.search },
         { id: "navSubscriptions", label: "Subscriptions", desc: "Channels you subscribe to", icon: icons.users },
         { id: "navPlaylists", label: "Playlists", desc: "Your playlists", icon: icons.playlists },
         { id: "navPlayer", label: "Player", desc: "What's playing, and its list", icon: icons.music }

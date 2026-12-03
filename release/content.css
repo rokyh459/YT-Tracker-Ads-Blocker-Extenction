@@ -1,4 +1,4 @@
-/* Unified Styles Bundle — Built at: 2026-12-01T05:05:13.692Z */
+/* Unified Styles Bundle — Built at: 2026-12-02T17:11:34.553Z */
 
 /* ─── src/shared/theme.css ─── */
 /* === Theme Variables === */
@@ -523,6 +523,239 @@ ytd-comment-action-buttons-renderer ytd-menu-renderer button {
 .custom-dropdown.tiny .dropdown-menu {
   min-width: 110px;
 }
+
+
+/* ─── src/shared/view-mode.css ─── */
+/* ─── List / card layout switch (view-mode.js) ─── */
+
+.ytt-view-toggle {
+  --ytt-opt-w: 28px;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 100px;
+  background: var(--stats-btn-bg);
+  border: 1px solid var(--stats-border);
+  box-sizing: border-box;
+}
+/* The highlight slides under the chosen option */
+.ytt-view-toggle::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: var(--ytt-opt-w);
+  border-radius: inherit;
+  background: var(--stats-primary);
+  box-shadow: 0 2px 8px rgba(255, 0, 51, 0.3);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.ytt-view-toggle[data-active="cards"]::before { transform: translateX(var(--ytt-opt-w)); }
+.ytt-view-opt {
+  position: relative;
+  z-index: 1;
+  width: var(--ytt-opt-w);
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 100px;
+  background: transparent;
+  color: var(--stats-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.ytt-view-opt:hover { color: var(--stats-text-primary); }
+.ytt-view-opt[aria-pressed="true"] { color: #fff; }
+.ytt-view-opt:focus-visible { outline: 2px solid var(--stats-primary); outline-offset: 1px; }
+.ytt-view-opt svg { width: 15px; height: 15px; display: block; }
+
+/* Beside a search box: the box's height, corners and colours */
+.ytt-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ytt-search-row > .list-search-bar { flex: 1; min-width: 0; margin: 0 !important; }
+.ytt-search-row > .ytt-view-toggle {
+  --ytt-opt-w: 34px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--stats-input-bg);
+  border-color: var(--stats-input-border);
+}
+.ytt-search-row > .ytt-view-toggle::before { top: 3px; bottom: 3px; left: 3px; border-radius: 7px; }
+.ytt-search-row .ytt-view-opt { height: auto; border-radius: 7px; }
+.ytt-search-row .ytt-view-opt svg { width: 16px; height: 16px; }
+
+/* ─── Grid layout, like YouTube's: a rounded picture with the text under it,
+   no box around either ─── */
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 20px 12px;
+  align-items: start;
+}
+/* Anything that isn't a video (messages, spinners, empty states) spans the row */
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > * { grid-column: 1 / -1; }
+
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.history-item,
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.history-item:hover,
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.history-item.active-tab-video,
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.history-item.pp-current,
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.history-item.picked {
+  grid-column: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+/* Playing: outline the picture instead (picked ones get popup.css's ring) */
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.pp-current .history-thumb {
+  outline: 2px solid var(--stats-primary);
+  outline-offset: 2px;
+}
+
+/* The picture: 16:9, rounded, darkens a touch on hover */
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .popup-thumb-wrap { align-self: stretch; width: 100%; }
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .history-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  transition: filter 0.2s;
+}
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable > li.history-item:hover .history-thumb { filter: brightness(0.85); }
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .popup-thumb-wrap .duration { right: 6px; bottom: 6px; }
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .pp-pl-art .pp-pl-count { border-radius: 0 12px 12px 0; }
+
+/* The text under it */
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .history-info {
+  position: static;
+  width: auto;
+  min-height: 0;
+  padding: 10px 2px 0;
+}
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .video-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-bottom: 4px;
+}
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .video-channel { margin-bottom: 0; font-size: 12px; }
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .video-meta { margin: 2px 0 0; }
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .video-meta .video-channel { padding-right: 0 !important; }
+
+/* Buttons: round, over the picture's top corner, shown on hover */
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .item-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  gap: 6px;
+}
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .item-actions .delete-video-btn,
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .video-header-row .delete-video-btn {
+  width: 28px;
+  height: 28px;
+  background: rgba(15, 15, 15, 0.72);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .item-actions .delete-video-btn.primary,
+html[data-ytt-view="cards"] #stats-sidebar .ytt-cardable .delete-video-btn:hover {
+  background: var(--stats-primary);
+  border-color: var(--stats-primary);
+  color: #fff;
+}
+
+/* ─── History cards (watch history, a channel's videos) ───
+   The info box steps aside (display: contents) so its parts can be ordered
+   around the picture: the watch progress becomes a bar on the picture's
+   bottom edge, like YouTube's own, then the title, then the times. */
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) > li.history-item > .history-info { display: contents; }
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .history-thumb { order: 0; }
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .progress-bar-container {
+  order: 1;
+  position: relative;
+  z-index: 1;
+  height: 4px;
+  margin-top: -4px;
+  /* follows the picture's rounded bottom corners */
+  border-radius: 0 0 12px 12px / 0 0 4px 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.3);
+}
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .progress-bar-fill { border-radius: 0 2px 2px 0; }
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .video-header-row {
+  order: 2;
+  display: block;
+  margin: 0;
+  padding: 10px 2px 0;
+}
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .video-header-row .delete-video-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .video-header-row .delete-video-btn.ytt-pl-row-btn { right: 42px; }
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .video-meta {
+  order: 3;
+  margin: 0;
+  padding: 4px 2px 0;
+}
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .time-readout {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Watched time and % ride on the picture, bottom-right above the progress
+   bar (the picture is 16:9 of the card's width: 56.25cqw tall). */
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) > li.history-item { container-type: inline-size; }
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .watch-stats {
+  position: absolute;
+  z-index: 2;
+  right: 6px;
+  top: calc(56.25cqw - 28px);
+  gap: 5px;
+  padding: 3px 4px 3px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.8);
+  line-height: 1.2;
+}
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .watch-stats .watched-badge { color: #fff; font-size: 10.5px; }
+html[data-ytt-view="cards"] #stats-sidebar :is(#video-history-list, #channel-videos-list) .watch-stats .video-percent {
+  color: #fff;
+  background: var(--stats-primary);
+  border-radius: 4px;
+}
+
+
+/* The moment of switching: no CSS transitions (view-mode.js animates it) */
+html.ytt-view-switching .ytt-cardable,
+html.ytt-view-switching .ytt-cardable * { transition: none !important; }
 
 
 /* ─── src/stats-tracker/toggle-button.css ─── */
@@ -3835,11 +4068,36 @@ html[data-ytt-focus] ytd-banner-promo-renderer {
 .ytt-pl-input:focus { border-color: var(--stats-primary); }
 .ytt-pl-prompt .ytt-pl-input { margin: 16px 0 4px; }
 .ytt-pl-prompt .stats-modal-actions { margin-top: 18px; }
+/* An option in a prompt (Merge: "Delete the original playlists"): the whole
+   row is the switch, with a custom box that fills red with a tick. */
 .ytt-pl-check-row {
-  display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px;
-  color: var(--stats-text-secondary); cursor: pointer;
+  display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 11px 14px;
+  border-radius: 12px; border: 1px solid var(--stats-border); background: var(--stats-btn-bg);
+  font-size: 13px; font-weight: 500; color: var(--stats-text-secondary);
+  cursor: pointer; user-select: none; transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
-.ytt-pl-check-row input { accent-color: var(--stats-primary); width: 16px; height: 16px; }
+.ytt-pl-check-row:hover { background: var(--stats-btn-hover); color: var(--stats-text-primary); }
+.ytt-pl-check-row:has(input:checked) {
+  color: var(--stats-text-primary); border-color: rgba(255, 0, 51, 0.35); background: var(--stats-card-accent-bg);
+}
+.ytt-pl-check-row input {
+  -webkit-appearance: none; appearance: none; margin: 0; flex-shrink: 0; position: relative;
+  width: 20px; height: 20px; border-radius: 6px; cursor: pointer;
+  border: 2px solid var(--stats-text-secondary); background: transparent;
+  transition: background 0.18s, border-color 0.18s, transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.ytt-pl-check-row:hover input { border-color: var(--stats-text-primary); }
+.ytt-pl-check-row input:checked {
+  background: var(--stats-primary); border-color: var(--stats-primary);
+  box-shadow: 0 2px 10px rgba(255, 0, 51, 0.4); transform: scale(1.05);
+}
+.ytt-pl-check-row input:checked::after {
+  content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px;
+  border: solid #fff; border-width: 0 2.5px 2.5px 0; border-radius: 1px;
+  transform: rotate(45deg); animation: ytt-pl-tick 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.ytt-pl-check-row input:focus-visible { outline: 2px solid var(--stats-primary); outline-offset: 2px; }
+@keyframes ytt-pl-tick { from { transform: rotate(45deg) scale(0); opacity: 0; } to { transform: rotate(45deg) scale(1); opacity: 1; } }
 
 .ytt-pl-hide { display: none !important; }
 
@@ -3976,6 +4234,32 @@ html[dark] .ytt-pl-page-btn:hover { background: rgba(255, 255, 255, 0.2); }
 /* The sheet's history rows */
 .history-item .ytt-pl-row-btn { margin-right: 4px; }
 .history-item .ytt-pl-row-btn svg { width: 14px; height: 14px; }
+
+/* Picker: reading a whole playlist's videos */
+.ytt-pl-loading { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ytt-pl-spinner {
+  width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+  border: 2px solid var(--stats-border); border-top-color: var(--stats-primary);
+  animation: ytt-pl-spin 0.8s linear infinite;
+}
+@keyframes ytt-pl-spin { to { transform: rotate(360deg); } }
+.ytt-pl-new-btn:disabled { opacity: 0.45; pointer-events: none; }
+
+/* Picker for a whole playlist / mix: the picture says it's a list */
+.ytt-pl-video-art { position: relative; flex-shrink: 0; display: flex; line-height: 0; }
+.ytt-pl-video-count {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 40%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 0 10px 10px 0; background: rgba(0, 0, 0, 0.72); color: #fff; line-height: 1;
+}
+.ytt-pl-video-count svg { width: 16px; height: 16px; }
+.ytt-pl-video-count b { font-size: 12px; font-weight: 700; }
+/* A list behind the picture, like YouTube's playlist art */
+.ytt-pl-group .ytt-pl-video-art::before {
+  content: ""; position: absolute; left: 6px; right: 6px; top: -4px; height: 4px;
+  border-radius: 6px 6px 0 0; background: rgba(255, 255, 255, 0.28);
+}
+.ytt-pl-done:disabled { opacity: 0.5; pointer-events: none; }
 
 
 /* ─── src/init/responsive.css ─── */

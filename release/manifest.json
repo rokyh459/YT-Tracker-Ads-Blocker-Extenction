@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "YouTube Tracker",
+  "name": "YouTube Time Tracker",
   "version": "1.2.0",
   "description": "Take control of your YouTube experience. Track watch time, analyze viewing habits, and stay focused with an integrated Shorts blocker and intelligent break reminders.",
   "icons": {
@@ -16,7 +16,8 @@
     "declarativeNetRequest",
     "offscreen",
     "cookies",
-    "contextMenus"
+    "contextMenus",
+    "debugger"
   ],
   "background": {
     "service_worker": "background.js"
@@ -113,7 +114,7 @@
         "default": "Alt+F",
         "linux": "Ctrl+Shift+F"
       },
-      "description": "Toggle Floating Modal (PiP)",
+      "description": "Floating video (picture-in-picture)",
       "global": true
     },
     "player-toggle": {

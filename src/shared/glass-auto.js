@@ -11,6 +11,10 @@
 
 let yttGlassModule = null;
 function yttGlassLoad() {
+  // The extension was reloaded or updated: this tab still runs the old copy,
+  // which can't load anything of the extension's any more. Do nothing (no
+  // "Unsafe attempt to load URL" error) until the page is reloaded.
+  if (!chrome.runtime?.id) return yttGlassModule || new Promise(() => {});
   yttGlassModule ||= import(chrome.runtime.getURL("vendor/glass-scroll/core.js")).then((gs) => {
     // The popup's scroll.js adds the styles itself; on YouTube add only ours
     // (not "all": YouTube's scrollbars stay as they are).

@@ -106,12 +106,15 @@ function getSidebarHTML() {
                         <h3 id="history-title">Watch History (Today)</h3>
                         <button id="nav-to-channels" class="header-pill-btn">Channels</button>
                     </div>
-                    <div class="list-search-bar">
-                        <span class="list-search-icon">${icons.search}</span>
-                        <input type="text" id="history-search-input" class="list-search-input" placeholder="Search by video or channel..." autocomplete="off" spellcheck="false">
-                        <button id="history-search-clear" class="list-search-clear" title="Clear search" style="display: none;">${icons.close}</button>
+                    <div class="ytt-search-row">
+                        <div class="list-search-bar">
+                            <span class="list-search-icon">${icons.search}</span>
+                            <input type="text" id="history-search-input" class="list-search-input" placeholder="Search by video or channel..." autocomplete="off" spellcheck="false">
+                            <button id="history-search-clear" class="list-search-clear" title="Clear search" style="display: none;">${icons.close}</button>
+                        </div>
+                        ${yttViewToggleHTML()}
                     </div>
-                    <ul id="video-history-list"></ul>
+                    <ul id="video-history-list" class="ytt-cardable"></ul>
                     <div id="history-loading" class="infinite-scroll-loader" style="display: none;">
                         <div class="loading-spinner"></div>
                         <span>Loading more activity...</span>
@@ -231,12 +234,15 @@ function getSidebarHTML() {
                     <div class="history-header-row">
                         <h3 id="channel-videos-title">Channel Videos</h3>
                     </div>
-                    <div class="list-search-bar">
-                        <span class="list-search-icon">${icons.search}</span>
-                        <input type="text" id="channel-videos-search-input" class="list-search-input" placeholder="Search videos in this channel..." autocomplete="off" spellcheck="false">
-                        <button id="channel-videos-search-clear" class="list-search-clear" title="Clear search" style="display: none;">${icons.close}</button>
+                    <div class="ytt-search-row">
+                        <div class="list-search-bar">
+                            <span class="list-search-icon">${icons.search}</span>
+                            <input type="text" id="channel-videos-search-input" class="list-search-input" placeholder="Search videos in this channel..." autocomplete="off" spellcheck="false">
+                            <button id="channel-videos-search-clear" class="list-search-clear" title="Clear search" style="display: none;">${icons.close}</button>
+                        </div>
+                        ${yttViewToggleHTML()}
                     </div>
-                    <ul id="channel-videos-list"></ul>
+                    <ul id="channel-videos-list" class="ytt-cardable"></ul>
                     <div id="channel-videos-loading" class="infinite-scroll-loader" style="display: none;">
                         <div class="loading-spinner"></div>
                         <span>Loading more activity...</span>
