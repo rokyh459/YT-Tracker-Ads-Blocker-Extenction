@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card .tile { margin-bottom: 18px; }
+  .big { grid-column: span 2; display: flex; gap: 28px; align-items: center; }
+  .big .tile { width: 72px; height: 72px; border-radius: 20px; margin: 0; }
+  .big .tile svg { width: 34px; height: 34px; }
+  .big h3 { font-size: 26px; }
+  .big p { font-size: 16px; max-width: 560px; }
+</style></head>
+<body><div class="frame section">
+  <div class="head">
+    <div class="eyebrow">Privacy</div>
+    <h2>Your data stays yours.</h2>
+    <p>No account, no server, no telemetry. Stillwatch only talks to the services a feature needs.</p>
+  </div>
+  <div class="grid">
+    <div class="card big glow">
+      <div class="tile"><i data-icon="lock"></i></div>
+      <div><h3>Local first</h3><p>History, backups and settings live in your browser's IndexedDB, with no storage limit. The one exception is GitHub Sync, if you turn it on, and that goes only to the repo you choose.</p></div>
+    </div>
+    <div class="card"><div class="tile"><i data-icon="ads"></i></div><h3>No telemetry</h3><p>No analytics and no third-party tracking of any kind.</p></div>
+    <div class="card"><div class="tile"><i data-icon="keys"></i></div><h3>Token stays put</h3><p>Your GitHub token is stored only in this browser. Web pages never see it, and backups never include it.</p></div>
+    <div class="card"><div class="tile"><i data-icon="skip"></i></div><h3>Private lookups</h3><p>SponsorBlock only gets the first 4 characters of the video ID's hash, so it never learns what you watch.</p></div>
+    <div class="card"><div class="tile"><i data-icon="focus"></i></div><h3>Accessible</h3><p>ARIA roles, focus trapping and full keyboard navigation throughout.</p></div>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body></html>

@@ -47,6 +47,9 @@ body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(-
 .ytt-popup .gs-area { flex: 1; min-height: 0; }
 .ytt-popup .gs-area > .stats-body,
 .ytt-popup .gs-area > .popup-views { flex: 1; min-height: 0; overflow-y: auto; }
+/* A screen slides in sideways (popup.js): no sideways scrolling meanwhile. */
+.ytt-popup .gs-area > .stats-body,
+.ytt-popup .gs-area > .popup-views { overflow-x: hidden; }
 
 /* Browse / Player mode hides the sheet's own body and filter bars */
 .ytt-popup.popup-extra .sheet-area,
@@ -354,8 +357,15 @@ body { font-family: "Roboto", "Arial", sans-serif; font-size: 13px; color: var(-
 .ytt-popup .header-actions > #nav-player { display: flex !important; }
 .pp-nav-menu { width: auto; cursor: default; }
 .pp-nav-menu .dropdown-menu {
-  left: auto; right: 0; width: 230px; max-height: 540px; overflow-y: auto;
+  left: auto; right: 0; width: 230px; max-height: calc(100vh - 72px); box-sizing: border-box; overflow: hidden;
   transform-origin: top right;
+  display: flex; flex-direction: column;
+}
+.pp-nav-menu .dropdown-menu {
+  transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1), transform 0.38s cubic-bezier(0.2, 0, 0, 1), visibility 0.25s;
+}
+.pp-nav-menu .pp-menu-list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 4px;
 }
 .pp-nav-menu .dropdown-item { cursor: pointer; border: none; background: none; width: 100%; font: inherit; font-size: 13px; text-align: left; }
@@ -702,3 +712,127 @@ button.pp-cm-like:disabled { cursor: default; }
 .pp-ov .pp-ap-knob { background: #ddd; color: #333; }
 .pp-ov .pp-autoplay input:checked + .pp-ap-track { background: rgba(255, 255, 255, 0.5); }
 .pp-ov .pp-autoplay input:checked + .pp-ap-track .pp-ap-knob { background: #fff; color: #0f0f0f; }
+
+/* ─── Mini player (popup.js): what's playing, in a corner of the other
+   screens. Above the content, under menus and dialogs (z-index 1000+). ─── */
+.pp-mini {
+  position: absolute; z-index: 50; width: 216px;
+  border-radius: 12px; overflow: hidden; cursor: grab; user-select: none; touch-action: none;
+  background: var(--stats-sidebar-bg); border: 1px solid var(--stats-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.pp-mini.dragging { cursor: grabbing; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); }
+.pp-mini-pic { position: relative; aspect-ratio: 16 / 9; background: #000; }
+.pp-mini-pic img, .pp-mini-pic video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+}
+.pp-mini-pic img { object-fit: cover; }
+/* Opacity, not display, so the picture keeps rendering underneath. */
+.pp-mini-video.off { opacity: 0; }
+.pp-mini-ov {
+  position: absolute; inset: 0; color: #fff; opacity: 0; transition: opacity 0.2s ease;
+  background: rgba(0, 0, 0, 0.45);
+}
+.pp-mini:hover .pp-mini-ov, .pp-mini.paused .pp-mini-ov, .pp-mini:focus-within .pp-mini-ov { opacity: 1; }
+.pp-mini.dragging .pp-mini-ov { opacity: 0; }
+.pp-mini-ov .ov-btn.sm { width: 30px; height: 30px; }
+.pp-mini-ov .ov-btn.sm svg { width: 16px; height: 16px; }
+.pp-mini-expand { position: absolute; top: 4px; left: 4px; }
+.pp-mini-close { position: absolute; top: 4px; right: 4px; }
+.pp-mini-mid {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  pointer-events: none;
+}
+.pp-mini-mid .ov-btn { pointer-events: auto; }
+.pp-mini-ov .ov-btn.main { width: 42px; height: 42px; }
+.pp-mini-ov .ov-btn.main svg { width: 22px; height: 22px; }
+.pp-mini-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.25); }
+.pp-mini-fill { height: 100%; background: var(--yt-red); transition: width 0.3s linear; }
+.pp-mini-meta { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 9px; min-width: 0; }
+/* Fixed line heights: the box is the same size, empty or filled. */
+.pp-mini-title, .pp-mini-channel { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 16px; min-height: 16px; }
+.pp-mini-title { font-size: 12px; font-weight: 500; color: var(--stats-text-primary); }
+.pp-mini-channel { font-size: 11px; color: var(--stats-text-secondary); }
+
+/* ─── Music home (popup-music.js): shelves you scroll sideways, as on
+   YouTube Music. They run to the popup's edges so the next card peeks in;
+   the first card lines up with the titles. ─── */
+.pp-shelf { margin: 0 0 22px; }
+.pp-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; min-height: 28px; }
+.pp-shelf-title {
+  margin: 0; font-size: 15px; font-weight: 700; color: var(--stats-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pp-shelf-nav { display: flex; gap: 6px; flex-shrink: 0; }
+.pp-shelf-nav .delete-video-btn { opacity: 1; width: 28px; height: 28px; }
+/* The first shelf's arrows, beside Refresh: the same size as it. */
+#pp-music-nav .delete-video-btn { width: 30px; height: 30px; }
+.pp-shelf-nav .delete-video-btn svg { width: 16px; height: 16px; transform: rotate(-90deg); }
+.pp-shelf-nav .pp-shelf-prev svg { transform: rotate(90deg); }
+.pp-shelf-nav .delete-video-btn:disabled { opacity: 0.35; cursor: default; background: var(--stats-delete-btn-bg); }
+
+/* .ytt-popup in front: it outranks the popup's own "ul { margin: 0; padding: 0 }". */
+.ytt-popup .pp-mcards, .ytt-popup .pp-msongs {
+  list-style: none; margin: 0 -20px; padding: 0 20px 4px; scroll-padding: 0 20px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+}
+.pp-mcards::-webkit-scrollbar, .pp-msongs::-webkit-scrollbar { display: none; }
+/* While dragged with the mouse: no snapping until it's let go. */
+.pp-mcards.dragging, .pp-msongs.dragging { scroll-snap-type: none; cursor: grabbing; }
+
+/* Playlists and albums: square cards */
+.pp-mcards { display: flex; gap: 12px; }
+.pp-mcard {
+  flex: 0 0 132px; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+  scroll-snap-align: start; cursor: pointer;
+}
+.pp-mcard-art {
+  position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; margin-bottom: 6px;
+  background: var(--stats-chart-bar-bg);
+}
+.pp-mcard-art img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.38s cubic-bezier(0.2, 0, 0, 1); }
+.pp-mcard:hover .pp-mcard-art img { transform: scale(1.04); }
+.pp-mcard-title {
+  font-size: 13px; font-weight: 500; line-height: 17px; color: var(--stats-text-primary);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pp-mcard-sub { font-size: 12px; line-height: 16px; color: var(--stats-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The round play button on the art, shown on hover */
+.pp-mcard-play {
+  position: absolute; right: 8px; bottom: 8px; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: rgba(0, 0, 0, 0.72); color: #fff;
+  opacity: 0; transform: translateY(6px);
+  transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1), transform 0.38s cubic-bezier(0.2, 0, 0, 1), background 0.15s;
+}
+.pp-mcard-play svg { width: 18px; height: 18px; fill: currentColor; }
+.pp-mcard-play:hover { background: var(--stats-primary); }
+.pp-mcard:hover .pp-mcard-play, .pp-mcard-play:focus-visible { opacity: 1; transform: none; }
+
+/* Songs: short rows, four to a column, the next column peeking in */
+.ytt-popup .pp-msongs {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 4), auto);
+  grid-auto-columns: 86%; column-gap: 0; row-gap: 2px;
+  /* Rows keep 6px inside for their hover background: the list's own edge
+     is 6px less, so the art still lines up with the titles. */
+  padding: 0 14px 4px; scroll-padding: 0 14px;
+}
+.pp-msong {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 5px 6px;
+  border-radius: 8px; cursor: pointer; scroll-snap-align: start; transition: background 0.15s;
+}
+.pp-msong:hover { background: var(--stats-delete-btn-bg); }
+.pp-msong-art { position: relative; flex: 0 0 44px; height: 44px; border-radius: 6px; overflow: hidden; background: var(--stats-chart-bar-bg); }
+.pp-msong-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pp-msong-art .pp-mcard-play { inset: 0; width: auto; height: auto; border-radius: 0; background: rgba(0, 0, 0, 0.5); transform: none; }
+.pp-msong-art .pp-mcard-play:hover { background: rgba(0, 0, 0, 0.65); }
+.pp-msong:hover .pp-mcard-play { opacity: 1; }
+.pp-msong-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-msong-title, .pp-msong-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-msong-title { font-size: 13px; font-weight: 500; color: var(--stats-text-primary); }
+.pp-msong-sub { font-size: 12px; color: var(--stats-text-secondary); }
+.pp-msong-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.pp-msong-acts .delete-video-btn svg { width: 14px; height: 14px; }
+.pp-msong:hover .pp-msong-acts .delete-video-btn { opacity: 1; }

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .wrap { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; }
+  .term { margin-top: 18px; padding: 20px 22px; border-radius: 16px; background: #0a0a0c; border: 1px solid var(--line);
+          font: 500 14px/1.9 "JetBrains Mono", monospace; color: #e4e4e7; }
+  .term .c { color: var(--dim); }
+  .term .p { color: var(--rose); }
+  .facts { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fact { padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,0.035); border: 1px solid var(--line); }
+  .fact b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .fact span { color: var(--dim); font-size: 13px; }
+  .tree { display: grid; gap: 2px; margin-top: 14px; }
+  .t { display: grid; grid-template-columns: 210px 1fr; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,0.06); font-size: 14px; }
+  .t code { justify-self: start; background: rgba(225,29,72,0.10); color: #fda4af; }
+  .t span { color: var(--muted); }
+</style></head>
+<body><div class="frame section">
+  <div class="head">
+    <div class="eyebrow">Development</div>
+    <h2>Plain JavaScript. No dependencies.</h2>
+    <p>One build script concatenates the feature folders into a few Manifest V3 bundles.</p>
+  </div>
+  <div class="wrap">
+    <div class="card glow">
+      <h3>Build</h3>
+      <div class="term">
+        <div><span class="p">$</span> node build.js</div>
+        <div class="c"># src/ → release/, then reload in chrome://extensions</div>
+        <div><span class="p">$</span> node tools/generate-icons.js</div>
+        <div class="c"># icons/*.svg → PNGs</div>
+        <div><span class="p">$</span> node tools/render-readme.js</div>
+        <div class="c"># docs/readme/*.html → these images</div>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>0</b><span>npm dependencies</span></div>
+        <div class="fact"><b>MV3</b><span>Manifest version</span></div>
+        <div class="fact"><b>300</b><span>line limit per source file</span></div>
+        <div class="fact"><b>1</b><span>build script</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Project layout</h3>
+      <div class="tree">
+        <div class="t"><code>src/shared/</code><span>State, theme tokens, IndexedDB, YouTube data</span></div>
+        <div class="t"><code>src/ad-blocker/</code><span>Player-data pruning and ad-slot hiding</span></div>
+        <div class="t"><code>src/shorts-blocker/</code><span>Feed cleanup and /shorts/ interception</span></div>
+        <div class="t"><code>src/stats-tracker/</code><span>Tracking engine, sidebar, history, analytics</span></div>
+        <div class="t"><code>src/playback/</code><span>Resume, most replayed, SponsorBlock, quality</span></div>
+        <div class="t"><code>src/remote-player/</code><span>The background player that outlives the popup</span></div>
+        <div class="t"><code>src/popup/</code><span>Home, Search, Subscriptions, Playlists, Music</span></div>
+        <div class="t"><code>src/playlists/</code><span>Local playlists and save buttons</span></div>
+        <div class="t"><code>src/sync/</code><span>GitHub sync</span></div>
+        <div class="t"><code>docs/readme/</code><span>This README's design, in HTML and CSS</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body></html>

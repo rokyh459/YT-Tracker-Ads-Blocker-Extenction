@@ -6,6 +6,7 @@
 //                          and mixes open in the YouTube playlist view
 //   Subscriptions          popup-subs.js
 //   Playlists              popup-playlists.js
+//   Music                  popup-music.js
 //   Player (here)          what's playing, and the list it's playing from
 // Those files register their views through window.pp (below) before the
 // popup mounts.
@@ -55,7 +56,10 @@
     playlists: YTT_PL_ICON.list.replace(/width="18" height="18"/, 'width="20" height="20"'),
     home: svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>'),
     mix: svg('<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9v6l5-3z" fill="currentColor"/>'),
+    expand: svg('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
     pip: svg('<rect x="2" y="4" width="20" height="16" rx="2.5"/><rect x="11.5" y="11" width="8" height="6" rx="1.2" fill="currentColor"/>'),
+    disc: svg('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>'),
+    jump: svg('<path d="M3 17c3 0 3.5-9 7-9s3.5 9 7 9"/><path d="M15 4h6v6"/><path d="m21 4-6 6"/>'),
     queue: svg('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="15" y2="18"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'),
   };
 
@@ -111,7 +115,8 @@
 
   // Video row in the sheet's history-item style. Clicking it plays the video
   // (or calls onClick); the hover actions sit in the bottom-right corner.
-  function videoRow(v, actions, onClick, { hideChannel = false } = {}) {
+  // onPlay: another way to play it (Music starts a radio).
+  function videoRow(v, actions, onClick, { hideChannel = false, onPlay = play } = {}) {
     const li = el("li", "history-item");
     const wrap = el("div", "popup-thumb-wrap");
     const img = el("img", "history-thumb");
@@ -128,18 +133,18 @@
     sub.title = sub.textContent;
     meta.append(sub);
     const acts = el("div", "item-actions");
-    const list = actions || defaultActions(v);
+    const list = actions || defaultActions(v, onPlay);
     list.forEach((a) => acts.append(a));
     sub.style.paddingRight = `${list.length * 28 + 4}px`;
     meta.append(acts);
     info.append(meta);
     li.append(wrap, info);
     li.title = "Play";
-    li.addEventListener("click", () => (onClick ? onClick(li) : play(v)));
+    li.addEventListener("click", () => (onClick ? onClick(li) : onPlay(v)));
     return li;
   }
-  const defaultActions = (v) => [
-    iconBtn("play", "Play", () => play(v), "primary"),
+  const defaultActions = (v, onPlay) => [
+    iconBtn("play", "Play", () => onPlay(v), "primary"),
     iconBtn("queue", "Add to Up Next", (b) => enqueue(v, b)),
     iconBtn("playlistAdd", "Save to playlist", () => yttOpenPlaylistPicker(v)),
   ];
@@ -163,15 +168,59 @@
   const registry = [];
   const views = {};
   const navBtns = {};
-  const viewScroll = {};
+  const viewScroll = popupState.keep("scroll", () => ({ ...viewScroll, ...(inExtra() ? { [activeView()]: popupState.scrollOf(pane) } : {}) })) || {};
   let sidebar;
   let pane;
+
+  // ─── Motion ───
+  // Everything moves like the list / cards switch (view-mode.js): the same
+  // curve and length. A screen that comes up slides in a little and fades
+  // in (from the right going forward, from the left going back); the mini
+  // player grows into the Player's video and shrinks back out of it.
+  // Reduced motion: no movement at all.
+  const MOTION_EASE = "cubic-bezier(0.2, 0, 0, 1)";
+  const MOTION_MS = 380;
+  const calm = () =>
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || typeof Element.prototype.animate !== "function";
+  let motionReady = false; // not while the popup opens on its last screen
+  let navBack = false; // the switch under way is a step back
+  let skipSlide = false; // the Player is growing out of the mini player instead
+  function slideIn(elm, { rise = false } = {}) {
+    if (!elm || calm() || !motionReady) return;
+    elm.getAnimations().forEach((a) => a.cancel());
+    const fade = [{ opacity: 0 }, { opacity: 1 }];
+    if (skipSlide) {
+      // The video is growing out of the mini player: everything else on the
+      // screen fades in around it (fading the screen would hide the video).
+      const stage = $("pp-stage");
+      const around = (box) => [...box.children].flatMap((c) => (c === stage ? [] : c.contains(stage) ? around(c) : [c]));
+      around(elm).forEach((c) => c.animate(fade, { duration: MOTION_MS, easing: "ease-out" }));
+      return;
+    }
+    const from = rise ? "translateY(8px)" : `translateX(${navBack ? -20 : 20}px)`;
+    elm.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }], { duration: MOTION_MS, easing: MOTION_EASE });
+  }
+  // Play an element from the box it was in (`from`) to where it is now.
+  function flipFrom(elm, from) {
+    const to = elm?.getBoundingClientRect();
+    if (!from || !to?.width || !to.height || calm()) return false;
+    elm.getAnimations().forEach((a) => a.cancel());
+    elm.animate(
+      [
+        { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+        { transformOrigin: "0 0", transform: "none" },
+      ],
+      { duration: MOTION_MS, easing: MOTION_EASE },
+    );
+    return true;
+  }
 
   const registerView = (def) => registry.push(def);
 
   // Where the back arrow goes: the screens you came through, popup views and
   // the sheet's own views alike.
-  const backStack = [];
+  const backStack = popupState.keep("back", () => backStack) || [];
+  const inExtra = () => sidebar.classList.contains("popup-extra");
   const screenNow = () =>
     sidebar.classList.contains("popup-extra")
       ? { view: activeView() }
@@ -197,10 +246,12 @@
   function showView(name, opts = {}) {
     const def = registry.find((d) => d.name === name);
     if (!def || !sidebar) return;
+    const morph = videoBoxes();
+    navBack = !!opts.back;
     const from = activeView();
-    const inExtra = sidebar.classList.contains("popup-extra");
-    if (!opts.back && !(inExtra && from === name)) rememberScreen();
-    if (from && inExtra) viewScroll[from] = pane.scrollTop;
+    if (!opts.back && !(inExtra() && from === name)) rememberScreen();
+    if (!inExtra()) window.yttSheetScroll.leave();
+    else if (from) viewScroll[from] = popupState.scrollOf(pane);
     sidebar.classList.add("popup-extra");
     sidebar.querySelectorAll(".header-actions button.active").forEach((b) => b.classList.remove("active"));
     navBtns[def.nav ? name : def.under]?.classList.add("active");
@@ -214,9 +265,11 @@
     back.onclick = () => (def.under ? showView(def.under, { back: true }) : goBack());
     // The views share one scroll pane: each keeps its own spot, unless it's
     // opened fresh (a different playlist or channel).
-    pane.scrollTop = opts.fresh ? 0 : viewScroll[name] || 0;
+    popupState.scrollTo(pane, opts.fresh ? 0 : viewScroll[name] || 0);
     def.onShow?.(opts);
     feeds.forEach((f) => f.maybeLoadMore());
+    updateMini();
+    playMorph(morph);
   }
   // ─── Header menu ───
   // The header holds the title and one button: a menu of every view (the
@@ -230,8 +283,9 @@
     { label: "Search", view: "search", bind: "navSearch" },
     { label: "Subscriptions", view: "subs", bind: "navSubscriptions" },
     { label: "Playlists", view: "playlists", bind: "navPlaylists" },
+    { label: "Music", view: "music", bind: "navMusic" },
     { label: "Player", view: "player", bind: "navPlayer" },
-    "Time Tracker",
+    "Stillwatch",
     { label: "Watch History", icon: icons.history, bind: "navHistory", sheetBtn: "nav-history" },
     { label: "Analytics", icon: icons.analytics, bind: "navAnalytics", sheetBtn: "nav-analytics" },
     { label: "Channels", icon: icons.users, bind: "navChannels", sheetView: "channel-distribution" },
@@ -262,13 +316,17 @@
     const trigger = el("button", "nav-btn");
     trigger.id = "pp-menu-btn";
     const menu = el("div", "dropdown-menu");
+    // The items scroll in a box of their own, inside the menu's padding, so
+    // the scrollbar stays clear of the menu's rounded border.
+    const list = el("div", "pp-menu-list");
+    menu.append(list);
     menuWrap.append(trigger, menu);
     actions.insertBefore(menuWrap, close);
     trigger.innerHTML = ICONS.menu;
 
     const render = () => {
       trigger.title = `All views${keybindSettings.openMenu ? ` (${keybindSettings.openMenu})` : ""}`;
-      menu.replaceChildren(
+      list.replaceChildren(
         ...MENU.map((item) => {
           if (typeof item === "string") {
             const head = el("div", "pp-menu-head", item);
@@ -294,6 +352,16 @@
     menuWrap.toggle = () => {
       if (menuWrap.classList.contains("open")) return closeMenu();
       render();
+      list.scrollTop = 0; // always opens at the top of the list
+      // Stop short of the popup's bottom edge; the rest scrolls inside.
+      // (The limit counts the menu's padding and border: border-box.)
+      // It opens 12px below the button itself (with its ring), whatever the
+      // size of the box around it.
+      const wrapTop = menuWrap.getBoundingClientRect().top;
+      const top = trigger.getBoundingClientRect().bottom + 12;
+      menu.style.top = `${top - wrapTop}px`;
+      const viewH = Math.min(window.innerHeight, document.documentElement.clientHeight);
+      menu.style.maxHeight = `${Math.max(120, viewH - top - 12)}px`;
       menuWrap.classList.add("open");
     };
     trigger.addEventListener("click", (e) => {
@@ -332,11 +400,51 @@
   }
 
   function showSheet(opts = {}) {
+    const morph = videoBoxes();
+    navBack = !!opts.back;
     if (!opts.back && sidebar.classList.contains("popup-extra")) rememberScreen();
     $("pp-head-back")?.classList.add("hidden");
-    if (sidebar.classList.contains("popup-extra")) viewScroll[activeView()] = pane.scrollTop;
+    const leaving = inExtra();
+    if (leaving) viewScroll[activeView()] = popupState.scrollOf(pane);
     sidebar.classList.remove("popup-extra");
+    if (leaving) window.yttSheetScroll.enter();
     Object.values(navBtns).forEach((b) => b.classList.remove("active"));
+    updateMini();
+    playMorph(morph);
+  }
+
+  // Whatever changes the screen (our views, the sheet's own, links inside
+  // them, back), the screen that comes up slides in. Watched rather than
+  // wired into each switch, so none is missed.
+  function watchScreens() {
+    const sheetViews = [...sidebar.querySelectorAll(".stats-body > [id$='-view']")];
+    const screenNow = () =>
+      inExtra() ? views[activeView()] : sheetViews.find((v) => v.style.display !== "none" && getComputedStyle(v).display !== "none");
+    let shown = screenNow();
+    // The Player's tabs (Up Next / Comments) fade up the same way.
+    const tabs = ["pp-queue-section", "pp-comments"].map((id) => $(id)).filter(Boolean);
+    const obs = new MutationObserver((records) => {
+      const now = screenNow();
+      if (now && now !== shown) {
+        slideIn(now);
+        const title = $("view-title-text");
+        if (title && !calm() && motionReady) title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+      } else {
+        for (const r of records) {
+          if (tabs.includes(r.target) && r.oldValue?.includes("tab-off") && !r.target.classList.contains("tab-off")) slideIn(r.target, { rise: true });
+        }
+      }
+      shown = now;
+      navBack = false;
+      skipSlide = false;
+    });
+    obs.observe(sidebar, { attributes: true, attributeFilter: ["class"] });
+    Object.values(views).forEach((v) => obs.observe(v, { attributes: true, attributeFilter: ["class"] }));
+    sheetViews.forEach((v) => obs.observe(v, { attributes: true, attributeFilter: ["style"] }));
+    tabs.forEach((t) => obs.observe(t, { attributes: true, attributeFilter: ["class"], attributeOldValue: true }));
+    // The sheet's own back arrow steps back too.
+    $("view-back-btn")?.addEventListener("click", () => (navBack = true), true);
+    setTimeout(() => (motionReady = true), 600);
   }
 
   function mount(sb) {
@@ -373,7 +481,7 @@
     area.append(pane);
     sidebar.append(area);
     pane.querySelectorAll(".popup-view").forEach((v) => (views[v.dataset.view] = v));
-    pane.addEventListener("scroll", () => feeds.forEach((f) => f.onScroll()), { passive: true });
+    pane.addEventListener("scroll", () => feeds.forEach((f) => f.maybeLoadMore()), { passive: true });
 
     // Returning to any of the sheet's own views leaves ours.
     ["nav-history", "nav-analytics", "nav-backup", "nav-settings"].forEach((id) =>
@@ -381,12 +489,24 @@
     );
 
     registry.forEach((d) => d.bind?.());
+    watchScreens();
     window.yttPopupPanes = [sidebar.querySelector(".stats-body"), pane];
     document.dispatchEvent(new CustomEvent("ytt-popup-panes", { detail: window.yttPopupPanes }));
 
-    // The popup opens on Home (unless something new to play has already
-    // switched it to the Player). Its back arrow goes to Watch History.
-    if (!sidebar.classList.contains("popup-extra")) showView("home", { back: true });
+    // The popup opens on the screen it was closed on; the first time, Home.
+    // Its back arrow goes to Watch History.
+    const typed = popupState.keep("typed", () =>
+      Object.fromEntries([...pane.querySelectorAll("input[type=text]")].filter((i) => i.value).map((i) => [i.id, i.value])),
+    );
+    for (const [id, text] of Object.entries(typed || {})) {
+      if (!$(id)) continue;
+      $(id).value = text;
+      $(id).dispatchEvent(new Event("input"));
+    }
+    const last = popupState.keep("screen", screenNow);
+    window.yttSheetScroll.enter();
+    if (!last?.sheet) showView(views[last?.view] ? last.view : "home", { back: true });
+    popupState.start();
   }
 
   // ─── Feeds: lists of videos that load more as you scroll ───
@@ -394,17 +514,17 @@
   // API with the continuation token the last batch ended with. Playlists and
   // mixes come along as playlist cards. With `chipsId` the page's filter chips
   // (All, Music, Gaming...) show over the list; picking one reloads the list
-  // with YouTube's own filter.
+  // with YouTube's own filter. `source` reads the lists: ytData, or ytMusic.
   const feeds = [];
   const seenKey = (v) => (v.kind === "playlist" ? "pl:" + v.id : v.id);
-  function makeFeed({ listId, view, chipsId, decorate = (v) => v, hideChannel = false, onBusy, onChange, pick = (d) => d.contents || d }) {
+  function makeFeed({ listId, view, chipsId, decorate = (v) => v, hideChannel = false, onPlay, onBusy, onChange, pick = (d) => d.contents || d, source = ytData }) {
     let f = null;
     let gen = 0;
     const list = () => $(listId);
     const rows = (items) =>
-      items.map((v) => (v.kind === "playlist" ? playlistCard(v) : videoRow(v, undefined, undefined, { hideChannel })));
+      items.map((v) => (v.kind === "playlist" ? playlistCard(v) : videoRow(v, undefined, undefined, { hideChannel, onPlay })));
     const collect = (root, seen) =>
-      ytData.collectVideos(root, seen, { playlists: true }).map((v) => (v.kind === "playlist" ? v : decorate(v)));
+      source.collectVideos(root, seen, { playlists: true }).map((v) => (v.kind === "playlist" ? v : decorate(v)));
     const emptyNode = (e) => (typeof e === "function" ? e() : messageRow(e || "Nothing here."));
 
     // The filter chips, minus Shorts (blocked anyway, and they'd show nothing).
@@ -433,13 +553,14 @@
       onBusy?.(true);
       renderChips();
       list().replaceChildren(messageRow("Loading...", true));
-      if (pane && isActive(view)) pane.scrollTop = 0;
+      viewScroll[view] = 0;
+      if (pane && isActive(view)) popupState.scrollTo(pane, 0);
       try {
         const { root, cfg, chips } = await fetchFirst();
         if (g !== gen) return;
         const items = root ? collect(root, f.seen) : [];
         f.items.push(...items);
-        f.token = root && ytData.nextToken(root);
+        f.token = root && source.nextToken(root);
         if (cfg) f.cfg = cfg;
         if (chips?.length) f.chips = chips;
         renderChips();
@@ -455,13 +576,13 @@
         }
       }
     }
-    const fresh = (opts, extra = {}) => ({ opts, token: null, cfg: null, chips: [], items: [], seen: new Set(), loading: true, scroll: 0, ...extra });
+    const fresh = (opts, extra = {}) => ({ opts, token: null, cfg: null, chips: [], items: [], seen: new Set(), loading: true, ...extra });
 
     // opts: { url, endpoint, title?, emptyText? (text, or () => element), query? }
     function load(opts) {
       return first(fresh(opts), async () => {
-        const { data, cfg } = await ytData.fetchPage(opts.url);
-        return { root: data && pick(data), cfg, chips: data ? ytData.collectChips(data) : [] };
+        const { data, cfg } = await source.fetchPage(opts.url);
+        return { root: data && pick(data), cfg, chips: data ? source.collectChips(data) : [] };
       });
     }
 
@@ -469,12 +590,12 @@
       const base = f;
       if (!base || chip.selected) return;
       // "All" often has no filter of its own: it's the page as it came.
-      if (!chip.token || !base.cfg) return load(base.opts);
+      if (!(chip.token || chip.body) || !base.cfg) return load(base.opts);
       const chips = base.chips.map((c) => ({ ...c, selected: c === chip }));
       return first(fresh(base.opts, { cfg: base.cfg, chips }), async () => {
-        const data = await ytData.api(base.cfg, chip.endpoint, { continuation: chip.token });
+        const data = await source.api(base.cfg, chip.endpoint, chip.body || { continuation: chip.token });
         // The reply's own chips know which one is on (and carry fresh tokens).
-        const next = ytData.collectChips(data);
+        const next = source.collectChips(data);
         return { root: data, chips: next.some((c) => c.selected) ? next : chips };
       });
     }
@@ -487,10 +608,10 @@
       list().append(spinner);
       let added = 0;
       try {
-        const data = await ytData.fetchMore(cur.cfg, cur.opts.endpoint, cur.token);
+        const data = await source.fetchMore(cur.cfg, cur.opts.endpoint, cur.token);
         if (cur !== f) return;
         const items = collect(data, cur.seen);
-        cur.token = ytData.nextToken(data);
+        cur.token = source.nextToken(data);
         added = items.length;
         cur.items.push(...items);
         list().append(...rows(items));
@@ -539,7 +660,7 @@
       if (!f) return;
       const chip = f.chips.find((c) => c.selected);
       const firstChip = f.chips.find((c) => !/^shorts$/i.test(c.text));
-      if (chip && chip !== firstChip && chip.token) {
+      if (chip && chip !== firstChip && (chip.token || chip.body)) {
         chip.selected = false;
         return pickChip(chip);
       }
@@ -553,12 +674,6 @@
       refresh,
       maybeLoadMore,
       get state() { return f; },
-      onScroll() {
-        if (!isActive(view) || !f) return;
-        f.scroll = pane.scrollTop;
-        onChange?.(f);
-        maybeLoadMore();
-      },
     };
     feeds.push(feed);
     return feed;
@@ -566,7 +681,9 @@
 
   // Drag a row of chips sideways with the mouse (touch already scrolls it);
   // the wheel scrolls it too. A drag doesn't count as a click on a chip.
-  function dragScroll(row) {
+  // { wheel: false }: leave the wheel to the page (a shelf of cards the
+  // page scrolls past).
+  function dragScroll(row, { wheel = true } = {}) {
     let start = null;
     let moved = false;
     row.addEventListener("pointerdown", (e) => {
@@ -598,7 +715,7 @@
         moved = false;
       }
     }, true);
-    row.addEventListener("wheel", (e) => {
+    if (wheel) row.addEventListener("wheel", (e) => {
       if (row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       const before = row.scrollLeft;
       row.scrollLeft += e.deltaY;
@@ -648,22 +765,23 @@
       : `https://www.youtube.com/playlist?list=${encodeURIComponent(p.id)}`;
   const ytListPick = (d) => d.contents?.twoColumnWatchNextResults?.playlist?.playlist?.contents || d.contents || d;
 
-  let ytList = null; // the one open in the "ytlist" view
+  const YL_KEY = "ytt_popup_ytlist";
+  let ytList = popupState.keep("ytList", () => ytList) || null; // the one open in the "ytlist" view
   const ytFeed = makeFeed({
     listId: "pp-yl-videos",
     view: "ytlist",
     decorate: (v) => ({ ...v, channel: v.channel || ytList?.channel || "" }),
     onBusy: (busy) => $("pp-yl-refresh").classList.toggle("spinning", busy),
+    onChange: (f) => saver(YL_KEY)(f),
     pick: (d) => ytListPick(d),
   });
+  const loadYtList = () => ytFeed.load({ url: ytListUrl(ytList), endpoint: "browse", emptyText: "This playlist is empty or private." });
 
   function openYtList(p) {
     const isFresh = ytList?.id !== p.id;
     ytList = p;
-    $("pp-yl-name").textContent = p.title || "Playlist";
-    $("pp-yl-meta").textContent = p.mix ? "Mix" : p.count || "Playlist";
-    showView("ytlist", { title: p.title || "Playlist", fresh: isFresh });
-    if (isFresh || !ytFeed.state) ytFeed.load({ url: ytListUrl(p), endpoint: "browse", emptyText: "This playlist is empty or private." });
+    showView("ytlist", { fresh: isFresh });
+    if (isFresh) loadYtList();
   }
 
   const shuffled = (a) => {
@@ -742,7 +860,7 @@
 
   registerView({
     name: "ytlist",
-    title: "Playlist",
+    get title() { return ytList?.title || "Playlist"; },
     html: `
       <div class="pp-view-head">
         <h3 class="pp-view-title"><span id="pp-yl-name" class="pp-view-name"></span><span id="pp-yl-meta" class="header-period-tag"></span></h3>
@@ -757,6 +875,12 @@
         <button class="header-pill-btn muted" id="pp-yl-shuffle">Shuffle</button>
       </div>
       <ul id="pp-yl-videos" class="popup-list ytt-cardable"></ul>`,
+    onShow() {
+      if (!ytList) return;
+      $("pp-yl-name").textContent = ytList.title || "Playlist";
+      $("pp-yl-meta").textContent = ytList.mix ? "Mix" : ytList.count || "Playlist";
+      if (!ytFeed.state) restoreFeed(YL_KEY, ytFeed, loadYtList, null, (saved) => saved.opts.url === ytListUrl(ytList));
+    },
     bind() {
       $("pp-yl-playall").addEventListener("click", () => ytList && playYtList(ytList));
       $("pp-yl-shuffle").addEventListener("click", () => ytList && playYtList(ytList, { shuffle: true }));
@@ -781,18 +905,12 @@
   // new one.
   const HOME_KEY = "ytt_popup_home";
   const SEARCH_KEY = "ytt_popup_search";
-  const saver = (key, feed) => {
-    let timer = null;
-    return (f) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (f !== feed().state || f.loading || !f.items.length) return;
-        const { token, cfg, chips, items, scroll } = f;
-        // A function (Home's empty state) can't be stored; it's put back on restore.
-        const opts = { ...f.opts, emptyText: typeof f.opts.emptyText === "string" ? f.opts.emptyText : undefined };
-        chrome.storage.session.set({ [key]: { opts, token, cfg, chips, items, scroll } }).catch(() => {});
-      }, 300);
-    };
+  const saver = (key) => (f) => {
+    if (!f.items.length) return;
+    const { token, cfg, chips, items } = f;
+    // A function (Home's empty state) can't be stored; it's put back on restore.
+    const opts = { ...f.opts, emptyText: typeof f.opts.emptyText === "string" ? f.opts.emptyText : undefined };
+    chrome.storage.session.set({ [key]: { opts, token, cfg, chips, items } }).catch(() => {});
   };
 
   const homeEmpty = () =>
@@ -810,7 +928,7 @@
     view: "home",
     chipsId: "pp-home-chips",
     onBusy: (busy) => $("pp-home-refresh").classList.toggle("spinning", busy),
-    onChange: saver(HOME_KEY, () => home),
+    onChange: saver(HOME_KEY),
   });
   const loadHome = () => home.load({ url: "https://www.youtube.com/", endpoint: "browse", emptyText: homeEmpty });
 
@@ -819,7 +937,7 @@
     view: "search",
     chipsId: "pp-search-chips",
     onBusy: (busy) => $("pp-refresh").classList.toggle("spinning", busy),
-    onChange: saver(SEARCH_KEY, () => results),
+    onChange: saver(SEARCH_KEY),
   });
   function setSearchMode(q) {
     $("pp-search-idle").classList.toggle("hidden", !!q);
@@ -842,17 +960,16 @@
     $("pp-search-input").focus();
   }
 
-  // Reopening the popup: the saved lists, if any.
+  // Reopening the popup: the saved lists, if any (and `fits`, if given).
   const restored = {};
-  async function restoreFeed(key, feed, fallback, onSaved) {
+  async function restoreFeed(key, feed, fallback, onSaved, fits = () => true) {
     if (restored[key]) return;
     restored[key] = true;
     const saved = (await chrome.storage.session.get(key).catch(() => ({})))[key];
     if (feed.state) return;
-    if (!saved?.items?.length || !saved.opts) return fallback?.();
+    if (!saved?.items?.length || !saved.opts || !fits(saved)) return fallback?.();
     onSaved?.(saved);
     feed.restore(saved);
-    pane.scrollTop = saved.scroll || 0;
   }
 
   // The search page before you search: a picture and a hint.
@@ -970,7 +1087,7 @@
   let pc = null;
   function loadFrame(url) {
     const frame = $("pp-embed");
-    if (streaming) return;
+    if (streaming || playbackSettings.audioOnly) return;
     if (!isActive("player")) return void (pendingUrl = url);
     pendingUrl = null;
     frame.classList.remove("hidden");
@@ -1008,6 +1125,7 @@
         const frame = $("pp-embed");
         frame.classList.add("hidden");
         if (frame.src && frame.src !== "about:blank") frame.src = "about:blank";
+        updateMini();
       };
     };
     conn.onconnectionstatechange = () => {
@@ -1038,19 +1156,16 @@
     streaming = false;
     $("pp-pic").srcObject = null;
     $("pp-pic").classList.add("hidden");
+    updateMini();
   }
   let playerPort = null;
-  let reopened = false;
   function connectPlayer() {
     const port = (playerPort = chrome.runtime.connect({ name: "popup-page" }));
     port.onMessage.addListener((msg) => {
       if (msg.type === "load") {
         // Something new to play: show it. Reopening the popup (sync) just
         // gets it ready for when the Player view is opened.
-        // Reopened while something plays: straight to the Player (once,
-        // not on a later reconnect).
-        if (!msg.sync || (msg.playing && !reopened)) showView("player");
-        reopened = true;
+        if (!msg.sync) showView("player");
         const id = msg.video?.id || null;
         if (shownId && id !== shownId && streaming) {
           dropStream();
@@ -1082,6 +1197,14 @@
     port.onDisconnect.addListener(() => setTimeout(connectPlayer, 500));
   }
 
+  // Audio only was turned off: get the picture (it wasn't loaded meanwhile).
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const c = area === "local" && changes.ytt_playback_settings;
+    if (!c || !c.oldValue?.audioOnly || c.newValue?.audioOnly || streaming || !pendingUrl) return;
+    playerPort?.postMessage({ type: "stream-request" });
+    waitForStream(pendingUrl);
+  });
+
   // Floating Mode (Alt+F, as on YouTube): Chrome's own picture-in-picture
   // on the background player's video. It floats on top of every window and
   // keeps going after the popup closes. Alt+F again brings it back.
@@ -1094,7 +1217,8 @@
   }
   const floatTitle = () => `Floating player: keeps playing on top of every window${keybindSettings.toggleFloating ? ` (${keybindSettings.toggleFloating})` : ""}`;
 
-  async function play(v, startAt = 0) {
+  // Without a time it starts where it was left (the background knows).
+  async function play(v, startAt) {
     await send({ action: "PLAYER_PLAY", video: v, startAt });
     showView("player");
   }
@@ -1113,6 +1237,7 @@
     $("pp-progress").setAttribute("aria-valuetext", fmtClock(t));
   }
   let lastQueueKey = "";
+  let noticeAt = Date.now();
   // The slider's filled part and the speaker icon follow the volume.
   let volumeBeforeMute = 1;
   function setVolumeUI(v) {
@@ -1126,6 +1251,7 @@
   // The live picture only shows once the player has really got going;
   // until then (loading, an ad, a new video starting) the thumbnail shows,
   // with a spinner while it's on its way, instead of a black box.
+  // Audio only: it stays.
   function updatePicture(s, current) {
     const id = s.videoId || current?.id;
     if (!s.active || !id) return;
@@ -1134,9 +1260,10 @@
     const pic = $("pp-pic");
     const hasPicture = streaming ? pic.readyState >= 2 && pic.videoWidth > 0 : !$("pp-embed").classList.contains("hidden");
     const ready =
-      hasPicture && !s.loading && !s.adShowing && s.duration > 0 && s.currentTime > 0.3 && (!current || s.videoId === current.id);
+      !playbackSettings.audioOnly && hasPicture && !s.loading && !s.adShowing && s.duration > 0 && s.currentTime > 0.3 && (!current || s.videoId === current.id);
     $("pp-now").querySelector(".popup-embed").classList.toggle("pic-wait", !ready);
-    $("pp-wait").classList.toggle("hidden", ready || (!!s.paused && !s.loading));
+    const going = playbackSettings.audioOnly && !s.loading && s.duration > 0;
+    $("pp-wait").classList.toggle("hidden", ready || going || (!!s.paused && !s.loading));
   }
 
   function setAutoplayUI(on) {
@@ -1169,6 +1296,16 @@
       if (document.activeElement !== $("pp-vol")) setVolumeUI(s.muted ? 0 : s.volume ?? 1);
     }
     updatePicture(s, current);
+    lastStatus = s;
+    updateMini();
+    $("pp-float").classList.toggle("on", !!s.pip);
+    $("pp-jump").classList.toggle("hidden", s.jump == null);
+    if (s.jump != null) $("pp-jump").title = `Jump to most replayed (${fmtClock(s.jump)})`;
+    // What the player just did by itself, unless it was before this popup opened.
+    if (s.notice && s.notice.at > noticeAt) {
+      noticeAt = s.notice.at;
+      toast("Player", s.notice.text, ICONS.play);
+    }
     // Suggested videos (and Autoplay) for a video played on its own, not
     // for a playlist. popup-watch.js fills the list.
     const single = s.source?.type !== "playlist";
@@ -1216,6 +1353,182 @@
     );
   }
 
+  // ─── Mini player ───
+  // Away from the Player view, what's playing shows in a small window in a
+  // corner, as on YouTube. Drag it anywhere (the spot is kept); click the
+  // picture to go back to the Player; close it to stop the video. It shows
+  // the same stream as the Player view (one stream can feed both), or the
+  // thumbnail until the picture is going.
+  let lastStatus = {};
+  let mini = null;
+  const MINI_POS_KEY = "ytt_mini_pos";
+  const miniPart = (c) => mini.querySelector(`.pp-mini-${c}`);
+  // Kept inside what's really on screen: Chrome can show the popup shorter
+  // than the page asks for, so the window counts too, not just the sheet.
+  function placeMini(pos) {
+    const gap = 8;
+    const viewW = Math.min(sidebar.clientWidth, window.innerWidth);
+    const viewH = Math.min(sidebar.clientHeight, window.innerHeight, document.documentElement.clientHeight);
+    const maxX = viewW - mini.offsetWidth - gap;
+    const maxY = viewH - mini.offsetHeight - gap;
+    const x = Math.round(Math.min(Math.max(gap, pos?.x ?? maxX - 4), maxX));
+    const y = Math.round(Math.min(Math.max(gap, pos?.y ?? maxY - 4), maxY));
+    mini.style.left = `${x}px`;
+    mini.style.top = `${y}px`;
+    return { x, y };
+  }
+  const savedMiniPos = () => {
+    try { return JSON.parse(localStorage.getItem(MINI_POS_KEY)) || null; } catch { return null; }
+  };
+  function buildMini() {
+    mini = el("div", "pp-mini hidden");
+    mini.innerHTML = `
+      <div class="pp-mini-pic">
+        <img class="pp-mini-poster" alt="">
+        <video class="pp-mini-video" muted playsinline disablepictureinpicture></video>
+        <div class="pp-mini-ov">
+          <button class="ov-btn sm pp-mini-expand" title="Open the Player">${ICONS.expand}</button>
+          <button class="ov-btn sm pp-stop pp-mini-close" title="Close: stops the video">${ICONS.close}</button>
+          <div class="pp-mini-mid">
+            <button class="ov-btn sm pp-mini-prev" title="Previous">${ICONS.skipBack}</button>
+            <button class="ov-btn main pp-mini-toggle" title="Play / Pause">${ICONS.play}</button>
+            <button class="ov-btn sm pp-mini-next" title="Next">${ICONS.skipFwd}</button>
+          </div>
+        </div>
+        <div class="pp-mini-bar"><div class="pp-mini-fill"></div></div>
+      </div>
+      <div class="pp-mini-meta"><span class="pp-mini-title"></span><span class="pp-mini-channel"></span></div>`;
+    sidebar.append(mini);
+    const video = miniPart("video");
+    // Chrome may pause a muted video it thinks nobody sees: keep it going.
+    video.onpause = () => video.srcObject && !document.hidden && video.play().catch(() => {});
+    const after = (p) => p.then(() => setTimeout(refreshPlayer, 150));
+    miniPart("expand").addEventListener("click", () => showView("player"));
+    miniPart("close").addEventListener("click", () => after(send({ action: "PLAYER_STOP" })));
+    miniPart("toggle").addEventListener("click", () => after(send({ action: "PLAYER_CMD", cmd: "toggle" })));
+    miniPart("prev").addEventListener("click", () => after(send({ action: "PLAYER_PREV" })));
+    miniPart("next").addEventListener("click", () => after(send({ action: "PLAYER_NEXT" })));
+
+    // Drag from anywhere but a button. A press that doesn't move is a click:
+    // on the picture or the title, it opens the Player. The moves are
+    // followed on the whole window (and captured when Chrome allows), so a
+    // fast drag that leaves the box still carries it along.
+    let drag = null;
+    mini.addEventListener("dragstart", (e) => e.preventDefault());
+    mini.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      e.preventDefault();
+      try { mini.setPointerCapture(e.pointerId); } catch {}
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: mini.offsetLeft, y: mini.offsetTop, moved: false };
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.sx;
+      const dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      mini.classList.add("dragging");
+      placeMini({ x: drag.x + dx, y: drag.y + dy });
+    });
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { moved } = drag;
+      drag = null;
+      mini.classList.remove("dragging");
+      if (moved) localStorage.setItem(MINI_POS_KEY, JSON.stringify({ x: mini.offsetLeft, y: mini.offsetTop }));
+      else if (e.type === "pointerup") showView("player");
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    // Back inside the edges whenever its size or the window's changes.
+    const keepInside = () => mini.classList.contains("hidden") || drag || placeMini({ x: mini.offsetLeft, y: mini.offsetTop });
+    window.addEventListener("resize", keepInside);
+    new ResizeObserver(keepInside).observe(mini);
+  }
+  // Where the video is on screen before a switch: the mini player, or the
+  // Player view's. After it, the other one grows or shrinks from there.
+  const onScreen = (e) => !!e && e.getClientRects().length > 0;
+  function videoBoxes() {
+    const pic = mini && !mini.classList.contains("hidden") && !mini.dataset.leaving ? miniPart("pic") : null;
+    const stage = inExtra() && isActive("player") && !$("pp-now")?.classList.contains("hidden") ? $("pp-stage") : null;
+    return { mini: onScreen(pic) ? pic.getBoundingClientRect() : null, stage: onScreen(stage) ? stage.getBoundingClientRect() : null };
+  }
+  function playMorph(m) {
+    if (!m || calm() || !motionReady) return;
+    const stage = $("pp-stage");
+    if (m.mini && inExtra() && isActive("player") && onScreen(stage)) {
+      // Mini player → Player: the video grows out of it; the view just fades.
+      skipSlide = flipFrom(stage, m.mini);
+    } else if (m.stage && mini && !mini.classList.contains("hidden")) {
+      // Player → elsewhere: the mini player shrinks out of the big video.
+      const pic = miniPart("pic").getBoundingClientRect();
+      const box = mini.getBoundingClientRect();
+      const k = m.stage.width / pic.width;
+      const from = { left: m.stage.left - (pic.left - box.left) * k, top: m.stage.top - (pic.top - box.top) * k, width: box.width * k, height: box.height * k };
+      if (flipFrom(mini, from)) miniPart("meta").animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: MOTION_MS, easing: "ease-out" });
+    }
+  }
+  function updateMini() {
+    if (!sidebar) return;
+    const s = lastStatus;
+    const show = !!s.active && !(inExtra() && isActive("player"));
+    if (!show) {
+      if (mini && !mini.classList.contains("hidden") && !mini.dataset.leaving) {
+        const done = () => {
+          delete mini.dataset.leaving;
+          mini.classList.add("hidden");
+          miniPart("video").srcObject = null;
+        };
+        // Stopped: it fades away. Opening the Player: it goes at once (the
+        // Player's video grows out of it).
+        if (!s.active && !calm()) {
+          mini.dataset.leaving = "1";
+          mini.getAnimations().forEach((a) => a.cancel());
+          mini
+            .animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.92)" }], { duration: 200, easing: "cubic-bezier(0.3, 0, 1, 1)" })
+            .finished.then(done, () => {});
+        } else done();
+      }
+      return;
+    }
+    if (!mini) buildMini();
+    if (mini.dataset.leaving) {
+      mini.getAnimations().forEach((a) => a.cancel());
+      delete mini.dataset.leaving;
+    }
+    const appearing = mini.classList.contains("hidden");
+    mini.classList.remove("hidden");
+    const current = (s.queue || [])[s.index];
+    const id = s.videoId || current?.id;
+    const poster = miniPart("poster");
+    if (id && poster.dataset.id !== id) {
+      poster.dataset.id = id;
+      poster.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+    }
+    const video = miniPart("video");
+    const stream = streaming && !playbackSettings.audioOnly ? $("pp-pic")?.srcObject || null : null;
+    if (video.srcObject !== stream) {
+      video.srcObject = stream;
+      if (stream) video.play().catch(() => {});
+    }
+    // As in the Player view: the thumbnail until the picture has really started.
+    const ready = !!stream && !s.loading && !s.adShowing && s.duration > 0 && s.currentTime > 0.3 && (!current || s.videoId === current.id);
+    video.classList.toggle("off", !ready);
+    const paused = !!(s.paused || s.loading);
+    mini.classList.toggle("paused", paused);
+    miniPart("toggle").innerHTML = paused ? ICONS.play : ICONS.pause;
+    miniPart("toggle").title = paused ? "Play" : "Pause";
+    miniPart("title").textContent = s.title || current?.title || "Loading...";
+    miniPart("channel").textContent = s.channel || current?.channel || "";
+    miniPart("fill").style.width = `${s.duration ? Math.min(100, ((s.currentTime || 0) / s.duration) * 100) : 0}%`;
+    // Placed once it's filled in: placed empty, it grew past the bottom edge.
+    if (appearing) {
+      placeMini(savedMiniPos());
+      if (!calm() && motionReady)
+        mini.animate([{ opacity: 0, transform: "translateY(12px) scale(0.96)" }, { opacity: 1, transform: "none" }], { duration: MOTION_MS, easing: MOTION_EASE });
+    }
+  }
+
   registerView({
     name: "player",
     nav: { title: "Player", icon: "music", order: 40 },
@@ -1248,6 +1561,7 @@
             <div class="pp-ov-bottom">
               <span class="pp-times"><span id="pp-cur" class="time-readout">0:00</span><span class="pp-times-sep">/</span><span id="pp-dur" class="time-readout">0:00</span></span>
               <span class="pp-spacer"></span>
+              <button class="ov-btn sm hidden" id="pp-jump" title="Jump to most replayed">${ICONS.jump}</button>
               <div class="pp-volume">
                 <button class="ov-btn sm" id="pp-mute" title="Mute">${ICONS.volume}</button>
                 <input id="pp-vol" class="pp-range" type="range" min="0" max="1" step="0.05" aria-label="Volume">
@@ -1306,6 +1620,7 @@
       $("pp-toggle").addEventListener("click", () => cmd({ cmd: "toggle" }));
       $("pp-back").addEventListener("click", () => cmd({ cmd: "skip", seconds: -10 }));
       $("pp-fwd").addEventListener("click", () => cmd({ cmd: "skip", seconds: 10 }));
+      $("pp-jump").addEventListener("click", () => cmd({ cmd: "jump" }));
       $("pp-next").addEventListener("click", () => send({ action: "PLAYER_NEXT" }).then(refreshPlayer));
       $("pp-prev").addEventListener("click", () => send({ action: "PLAYER_PREV" }).then(refreshPlayer));
       const seekTo = (t) => {
@@ -1403,10 +1718,9 @@
       $("pp-show").addEventListener("click", () => send({ action: "PLAYER_SHOW" }));
       $("pp-float").addEventListener("click", toggleFloating);
       $("pp-float").addEventListener("mouseenter", () => ($("pp-float").title = floatTitle()));
-      setInterval(() => $("pp-float").classList.toggle("on", !!floatWindow()), 1000);
       $("pp-stop").addEventListener("click", () => send({ action: "PLAYER_STOP" }).then(refreshPlayer));
       setInterval(() => {
-        if (isActive("player") || navBtns.player.classList.contains("is-playing")) refreshPlayer();
+        if (isActive("player") || navBtns.player.classList.contains("is-playing") || lastStatus.active) refreshPlayer();
       }, 1000);
       connectPlayer();
       refreshPlayer();
@@ -1424,8 +1738,8 @@
   // Shared with popup-playlists.js and popup-subs.js. They add their own
   // hooks here too (playlistName, openPlaylist, importPlaylist).
   window.pp = {
-    ICONS, send, el, $, toast, iconBtn, messageRow, emptyState, videoRow, play, enqueue,
-    registerView, showView, isActive, makeFeed, dragScroll,
+    ICONS, send, el, $, toast, iconBtn, messageRow, emptyState, videoRow, play, enqueue, openYtList, playYtList,
+    registerView, showView, isActive, makeFeed, dragScroll, playlistCard, saver, restoreFeed,
     get pane() { return pane; },
     refreshPlayer() { lastQueueKey = ""; return refreshPlayer(); },
   };

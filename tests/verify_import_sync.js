@@ -1,5 +1,5 @@
 /**
- * YouTube Time Tracker - Verification Test Suite
+ * Stillwatch - Verification Test Suite
  * 
  * Verifies key-agnostic backup imports and instant UI synchronization.
  */

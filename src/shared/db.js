@@ -1,6 +1,6 @@
 /**
  * @file db.js
- * @description IndexedDB wrapper for YouTube Time Tracker backups.
+ * @description IndexedDB wrapper for Stillwatch backups.
  */
 
 const DB_NAME = 'ytt_backups_db';

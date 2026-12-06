@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .step .num { margin-bottom: 22px; }
+  .term { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: #0a0a0c; border: 1px solid var(--line);
+          font: 500 13px "JetBrains Mono", monospace; color: #d4d4d8; white-space: nowrap; }
+  .term i { font-style: normal; color: var(--rose); }
+  .browsers { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .browsers span { padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #d4d4d8;
+                   background: rgba(255,255,255,0.05); border: 1px solid var(--line); }
+  .note { margin-top: 18px; display: flex; align-items: center; gap: 18px; padding: 22px 26px; border-radius: 20px;
+          background: linear-gradient(90deg, rgba(225,29,72,0.14), rgba(225,29,72,0.03)); border: 1px solid rgba(251,113,133,0.25); }
+  .note b { font-size: 16px; }
+  .note p { margin-top: 3px; color: var(--muted); font-size: 15px; }
+</style></head>
+<body><div class="frame section">
+  <div class="head">
+    <div class="eyebrow">Install</div>
+    <h2>Up and running in a minute.</h2>
+    <p>Nothing to build: <code>release/</code> is the finished extension.</p>
+  </div>
+  <div class="steps">
+    <div class="card step glow">
+      <div class="num">1</div>
+      <h3>Get the code</h3>
+      <p>Clone the repo, or download it as a ZIP and unzip it.</p>
+      <div class="term"><i>$</i> git clone …/stillwatch.git</div>
+    </div>
+    <div class="card step glow">
+      <div class="num">2</div>
+      <h3>Turn on Developer mode</h3>
+      <p>Open <code>chrome://extensions</code> and flip the <b>Developer mode</b> switch in the top-right corner.</p>
+    </div>
+    <div class="card step glow">
+      <div class="num">3</div>
+      <h3>Load unpacked</h3>
+      <p>Click <b>Load unpacked</b>, pick the <code>release/</code> folder, then pin Stillwatch to the toolbar.</p>
+      <div class="browsers"><span>Chrome</span><span>Edge</span><span>Brave</span><span>Vivaldi</span></div>
+    </div>
+  </div>
+  <div class="note">
+    <div class="tile"><i data-icon="sync"></i></div>
+    <div><b>Coming from YouTube Time Tracker?</b><p>Same extension, new name. Your history, playlists, settings and backups carry over unchanged.</p></div>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body></html>

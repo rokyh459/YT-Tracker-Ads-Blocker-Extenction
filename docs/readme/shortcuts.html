@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+  .card h3 { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .card h3 .tile { width: 36px; height: 36px; border-radius: 10px; box-shadow: none; }
+  .card h3 .tile svg { width: 18px; height: 18px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0;
+         border-top: 1px solid rgba(255,255,255,0.06); font-size: 15px; color: #e4e4e7; }
+  .row .k { display: flex; gap: 5px; flex: none; }
+  .row .k em { font-style: normal; color: var(--dim); align-self: center; font-size: 12px; }
+  .foot { margin-top: 22px; text-align: center; color: var(--dim); font-size: 14px; line-height: 1.6; }
+  .foot b { color: #d4d4d8; }
+</style></head>
+<body><div class="frame section">
+  <div class="head">
+    <div class="eyebrow">Keyboard shortcuts</div>
+    <h2>Never reach for the mouse.</h2>
+    <p>Every key can be remapped: click it in <b>Settings → Hotkeys</b> and press the new combo.</p>
+  </div>
+  <div class="cols">
+    <div class="card">
+      <h3><span class="tile"><i data-icon="focus"></i></span>On YouTube</h3>
+      <div class="row">Stillwatch sidebar<span class="k"><kbd>Alt</kbd><kbd>S</kbd></span></div>
+      <div class="row">Focus mode<span class="k"><kbd>Alt</kbd><kbd>Z</kbd></span></div>
+      <div class="row">Shorts blocker<span class="k"><kbd>Alt</kbd><kbd>B</kbd></span></div>
+      <div class="row">Hide suggestions<span class="k"><kbd>Alt</kbd><kbd>H</kbd></span></div>
+      <div class="row">Dislike count<span class="k"><kbd>Alt</kbd><kbd>D</kbd></span></div>
+      <div class="row">Floating video<span class="k"><kbd>Alt</kbd><kbd>F</kbd></span></div>
+      <div class="row">Dim the page<span class="k"><kbd>Alt</kbd><kbd>U</kbd></span></div>
+      <div class="row">Brighter / darker<span class="k"><kbd>Alt</kbd><kbd>=</kbd><em>/</em><kbd>-</kbd></span></div>
+      <div class="row">Back up now<span class="k"><kbd>Alt</kbd><kbd>I</kbd></span></div>
+    </div>
+    <div class="card">
+      <h3><span class="tile"><i data-icon="stats"></i></span>Views</h3>
+      <div class="row">Watch history<span class="k"><kbd>Alt</kbd><kbd>Q</kbd></span></div>
+      <div class="row">Analytics<span class="k"><kbd>Alt</kbd><kbd>W</kbd></span></div>
+      <div class="row">Channels<span class="k"><kbd>Alt</kbd><kbd>E</kbd></span></div>
+      <div class="row">Backup & sync<span class="k"><kbd>Alt</kbd><kbd>R</kbd></span></div>
+      <div class="row">Settings<span class="k"><kbd>Alt</kbd><kbd>T</kbd></span></div>
+      <div class="row">Hotkeys<span class="k"><kbd>Alt</kbd><kbd>Y</kbd></span></div>
+      <div class="row">Close a dialog<span class="k"><kbd>Esc</kbd></span></div>
+    </div>
+    <div class="card">
+      <h3><span class="tile"><i data-icon="player"></i></span>In the popup</h3>
+      <div class="row">Menu of every view<span class="k"><kbd>Alt</kbd><kbd>M</kbd></span></div>
+      <div class="row">Home<span class="k"><kbd>Alt</kbd><kbd>G</kbd></span></div>
+      <div class="row">Search<span class="k"><kbd>Alt</kbd><kbd>K</kbd></span></div>
+      <div class="row">Subscriptions<span class="k"><kbd>Alt</kbd><kbd>J</kbd></span></div>
+      <div class="row">Playlists<span class="k"><kbd>Alt</kbd><kbd>L</kbd></span></div>
+      <div class="row">Music<span class="k"><kbd>Alt</kbd><kbd>N</kbd></span></div>
+      <div class="row">Player<span class="k"><kbd>Alt</kbd><kbd>P</kbd></span></div>
+      <div class="row">Play / pause, anywhere<span class="k"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>9</kbd></span></div>
+    </div>
+  </div>
+  <p class="foot">Floating video is <b>Ctrl Shift F</b> on Linux and also works for the background player.<br>
+     Next and previous for the background player can be set in <b>chrome://extensions/shortcuts</b>.</p>
+</div>
+<script src="icons.js"></script>
+</body></html>

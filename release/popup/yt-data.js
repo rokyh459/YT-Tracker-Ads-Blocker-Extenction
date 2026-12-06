@@ -227,7 +227,7 @@ const ytData = (() => {
 
   // A signed-in call to YouTube's internal API (youtubei/v1/<endpoint>).
   async function api(cfg, endpoint, body) {
-    if (!cfg?.key || !cfg.context) throw new Error("YouTube didn't send what's needed to ask for this");
+    if (!cfg?.context) throw new Error("YouTube didn't send what's needed to ask for this");
     const headers = {
       "Content-Type": "application/json",
       "X-Origin": "https://www.youtube.com",
@@ -237,7 +237,7 @@ const ytData = (() => {
     };
     const auth = await authHeader();
     if (auth) headers.Authorization = auth;
-    const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?key=${cfg.key}&prettyPrint=false`, {
+    const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?${cfg.key ? `key=${cfg.key}&` : ""}prettyPrint=false`, {
       method: "POST",
       credentials: "include",
       headers,
@@ -288,6 +288,14 @@ const ytData = (() => {
   async function fetchRelated(videoId) {
     const { data } = await fetchPage(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`);
     return relatedOf(data);
+  }
+  // A video's replay graph ("most replayed"): [{ start (seconds), score 0-1 }].
+  async function fetchHeat(videoId) {
+    const { data } = await fetchPage(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`);
+    const list = (data?.frameworkUpdates?.entityBatchUpdate?.mutations || [])
+      .map((m) => m.payload?.macroMarkersListEntity)
+      .find((m) => m?.markersList?.markerType === "MARKER_TYPE_HEATMAP");
+    return (list?.markersList.markers || []).map((m) => ({ start: m.startMillis / 1000, score: m.intensityScoreNormalized }));
   }
   // A mix has no end: watching from its last video gives the next batch.
   async function fetchMixFrom(listId, videoId) {
@@ -345,7 +353,7 @@ const ytData = (() => {
 
   return {
     textOf, collectVideos, collectChips, collectChannels, nextToken, jsonAfter, fetchPage, fetchMore, api,
-    playlistIdFrom, fetchPlaylist, fetchSubscriptions, relatedOf, fetchRelated, fetchMixFrom,
+    playlistIdFrom, fetchPlaylist, fetchSubscriptions, relatedOf, fetchRelated, fetchHeat, fetchMixFrom,
   };
 })();
 

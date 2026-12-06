@@ -51,6 +51,7 @@ const GH_SHARED_KEYS = [
   "ytt_focus_settings",
   "ytt_keybind_settings",
   "ytt_adblock_settings",
+  "ytt_playback_settings",
 ];
 
 let syncState = { remote: {}, deleted: { videos: {}, clearedAt: 0 }, settingsBase: {}, knownPlaylists: null };

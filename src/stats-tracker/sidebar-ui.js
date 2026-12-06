@@ -24,7 +24,7 @@ function injectStatsUI() {
             ${icons.stats_toggle}
             <span id="stats-timer-badge" class="stats-timer-badge" style="display: none;"></span>
         `;
-    btn.title = "YouTube Stats Tracker (Drag to Move)";
+    btn.title = "Stillwatch (drag to move)";
 
     const savedPos = data.ytt_toggle_pos || null;
 

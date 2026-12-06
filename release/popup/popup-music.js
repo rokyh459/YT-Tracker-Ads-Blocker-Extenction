@@ -1,0 +1,221 @@
+// === Popup: Music ===
+// YouTube Music in the popup: its home page (and your own playlists when
+// you're signed in), and search with its filters. A song starts its radio, so
+// similar songs follow; albums and playlists open like any other playlist.
+
+(() => {
+  const { ICONS, send, el, $, iconBtn, enqueue, messageRow, emptyState, registerView, showView, makeFeed, dragScroll, saver, restoreFeed } = window.pp;
+
+  const HOME_KEY = "ytt_popup_music";          // kept for the browser session
+  const SEARCH_KEY = "ytt_popup_music_search";
+
+  async function playSong(v) {
+    const video = { id: v.id, title: v.title, channel: v.channel || "", length: v.length };
+    await send({
+      action: "PLAYER_PLAY_LIST",
+      videos: [video],
+      startAt: 0,
+      source: { id: `yt:RDAMVM${v.id}`, name: `${v.title} radio`, mix: true },
+    });
+    showView("player");
+  }
+
+  const results = makeFeed({
+    listId: "pp-music-results",
+    view: "music",
+    chipsId: "pp-music-chips",
+    source: ytMusic,
+    onPlay: playSong,
+    onBusy: (busy) => $("pp-music-refresh").classList.toggle("spinning", busy),
+    onChange: saver(SEARCH_KEY),
+  });
+
+  // ─── Home ───
+  // Laid out as on YouTube Music: each shelf is a row you scroll sideways
+  // (drag, trackpad, or the arrows by its title). Playlists and albums are
+  // square cards; a shelf of songs is a grid of short rows, four to a column.
+  // The rest of the next card or column peeks in at the edge.
+  let shelves = null;
+  let loading = false;
+  let query = "";                              // the search being shown, if any
+  const SONG_ROWS = 4;
+
+  const playBtn = (title, onClick) => {
+    const b = el("button", "pp-mcard-play");
+    b.type = "button";
+    b.title = title;
+    b.innerHTML = ICONS.play;
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+    return b;
+  };
+  // A playlist, album or song as a card. `by` is left off when every card on
+  // the shelf has the same one (your own playlists).
+  function card(v, showBy) {
+    const isList = v.kind === "playlist";
+    const li = el("li", "pp-mcard");
+    li.title = isList ? `Open ${v.title}` : `Play ${v.title}`;
+    const art = el("div", "pp-mcard-art");
+    const img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+    art.append(img);
+    art.append(playBtn(isList ? "Play all" : "Play", () => (isList ? window.pp.playYtList(v) : playSong(v))));
+    const sub = isList ? [v.count, showBy ? v.channel : ""] : [showBy ? v.channel : "", v.length];
+    li.append(art, el("span", "pp-mcard-title", v.title), el("span", "pp-mcard-sub", sub.filter(Boolean).join(" • ")));
+    li.addEventListener("click", () => (isList ? window.pp.openYtList(v) : playSong(v)));
+    return li;
+  }
+  // A song as a short row: art, title, artist, and its buttons on hover.
+  function songRow(v, showBy) {
+    const li = el("li", "pp-msong");
+    li.title = `Play ${v.title}`;
+    const art = el("div", "pp-msong-art");
+    const img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = v.thumbnail || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+    art.append(img, playBtn("Play", () => playSong(v)));
+    const text = el("div", "pp-msong-text");
+    text.append(el("span", "pp-msong-title", v.title), el("span", "pp-msong-sub", [showBy ? v.channel : "", v.extra || v.length].filter(Boolean).join(" • ")));
+    const acts = el("div", "pp-msong-acts");
+    acts.append(
+      iconBtn("queue", "Add to Up Next", (b) => enqueue(v, b)),
+      iconBtn("playlistAdd", "Save to playlist", () => yttOpenPlaylistPicker(v)),
+    );
+    li.append(art, text, acts);
+    li.addEventListener("click", () => playSong(v));
+    return li;
+  }
+  // The first shelf has no title line of its own: its title and arrows are at
+  // the top, beside Refresh (paintHead).
+  function shelfEl(shelf, i) {
+    const items = shelf.items;
+    const songs = items.length > SONG_ROWS && items.every((v) => v.kind !== "playlist");
+    const showBy = new Set(items.map((v) => v.channel)).size > 1 || items.length === 1;
+    const box = el("section", "pp-shelf");
+    const list = el("ul", songs ? "pp-msongs" : "pp-mcards");
+    if (songs) list.style.setProperty("--rows", String(Math.min(SONG_ROWS, items.length)));
+    list.append(...items.map((v) => (songs ? songRow(v, showBy) : card(v, showBy))));
+    const nav = el("div", "pp-shelf-nav");
+    const step = (dir) => list.scrollBy({ left: dir * list.clientWidth * 0.85, behavior: "smooth" });
+    const prev = iconBtn("chevron", "Back", () => step(-1));
+    const next = iconBtn("chevron", "More", () => step(1));
+    prev.classList.add("pp-shelf-prev");
+    nav.append(prev, next);
+    // The arrows only while there's more that way.
+    const sync = () => {
+      const max = list.scrollWidth - list.clientWidth;
+      nav.classList.toggle("hidden", max <= 2);
+      prev.disabled = list.scrollLeft <= 2;
+      next.disabled = list.scrollLeft >= max - 2;
+    };
+    list.addEventListener("scroll", sync, { passive: true });
+    new ResizeObserver(sync).observe(list);
+    dragScroll(list, { wheel: false });
+    if (i === 0) $("pp-music-nav").replaceChildren(nav);
+    else {
+      const head = el("div", "pp-shelf-head");
+      head.append(el("h3", "pp-shelf-title", shelf.title), nav);
+      box.append(head);
+    }
+    box.append(list);
+    return box;
+  }
+  function paintHead() {
+    $("pp-music-name").textContent = query ? `Results for "${query}"` : shelves?.[0]?.title || "YouTube Music";
+    $("pp-music-nav").classList.toggle("hidden", !!query);
+  }
+  function paintHome() {
+    $("pp-music-nav").replaceChildren();
+    $("pp-music-home").replaceChildren(
+      ...(shelves?.length
+        ? shelves.map(shelfEl)
+        : [emptyState({ icon: "disc", title: "Nothing here yet", text: "Search for a song, an album or a playlist." })]),
+    );
+    paintHead();
+  }
+  async function loadHome(force = false) {
+    if (loading || (shelves && !force)) return;
+    loading = true;
+    $("pp-music-refresh").classList.add("spinning");
+    try {
+      if (!force) shelves = (await chrome.storage.session.get(HOME_KEY))[HOME_KEY] || null;
+      if (!shelves) $("pp-music-home").replaceChildren(messageRow("Loading...", true));
+      if (!shelves || force) {
+        shelves = await ytMusic.home();
+        chrome.storage.session.set({ [HOME_KEY]: shelves }).catch(() => {});
+      }
+      paintHome();
+    } catch {
+      if (shelves) paintHome();
+      else $("pp-music-home").replaceChildren(messageRow("Couldn't reach YouTube Music."));
+    } finally {
+      loading = false;
+      $("pp-music-refresh").classList.remove("spinning");
+    }
+  }
+
+  // ─── Search ───
+  function setMode(q) {
+    query = q || "";
+    paintHead();
+    $("pp-music-home").classList.toggle("hidden", !!q);
+    $("pp-music-input").value = q || "";
+    $("pp-music-clear").style.display = q ? "flex" : "none";
+  }
+  function search(q) {
+    setMode(q);
+    results.load({ url: q, endpoint: "search", query: q, emptyText: "No results." });
+  }
+  function clear() {
+    results.reset();
+    setMode("");
+    chrome.storage.session.remove(SEARCH_KEY).catch(() => {});
+    loadHome();
+  }
+
+  registerView({
+    name: "music",
+    nav: { title: "Music", icon: "disc", order: 35 },
+    html: `
+      <div class="ytt-search-row">
+        <form id="pp-music-form" class="list-search-bar">
+          <span class="list-search-icon">${ICONS.search}</span>
+          <input id="pp-music-input" class="list-search-input" type="text" placeholder="Search YouTube Music..." autocomplete="off" spellcheck="false">
+          <button type="button" id="pp-music-clear" class="list-search-clear" title="Clear search" style="display:none">${ICONS.close}</button>
+        </form>
+        ${yttViewToggleHTML()}
+      </div>
+      <div id="pp-music-chips" class="pp-fchips hidden"></div>
+      <div class="pp-view-head">
+        <h3 class="pp-view-title"><span id="pp-music-name" class="pp-view-name">YouTube Music</span></h3>
+        <div class="pp-tools">
+          <div id="pp-music-nav"></div>
+          <button type="button" id="pp-music-refresh" class="delete-video-btn popup-refresh" title="Refresh">${ICONS.refresh}</button>
+        </div>
+      </div>
+      <ul id="pp-music-results" class="popup-list ytt-cardable"></ul>
+      <div id="pp-music-home"></div>`,
+    onShow() {
+      if (results.state) return;
+      restoreFeed(SEARCH_KEY, results, loadHome, (saved) => setMode(saved.opts.query));
+    },
+    bind() {
+      dragScroll($("pp-music-chips"));
+      $("pp-music-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const q = $("pp-music-input").value.trim();
+        if (q) search(q);
+      });
+      $("pp-music-input").addEventListener("input", () => {
+        $("pp-music-clear").style.display = $("pp-music-input").value ? "flex" : "none";
+      });
+      $("pp-music-clear").addEventListener("click", clear);
+      $("pp-music-refresh").addEventListener("click", () => (results.state ? results.refresh() : loadHome(true)));
+    },
+  });
+})();

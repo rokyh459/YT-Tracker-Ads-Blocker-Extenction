@@ -743,8 +743,9 @@ function appendChannelVideosBatch() {
   setTimeout(() => {
     const batch = fullSortedVideos.slice(
       loadedVideoCount,
-      loadedVideoCount + historyPageSize,
+      loadedVideoCount + Math.max(historyPageSize, firstBatchSize),
     );
+    firstBatchSize = 0;
     const fragment = document.createDocumentFragment();
 
     batch.forEach((v) => {

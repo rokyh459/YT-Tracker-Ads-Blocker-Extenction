@@ -7,7 +7,7 @@
   const { ICONS, send, el, $, toast, iconBtn, emptyState, videoRow, registerView, showView } = window.pp;
 
   let plDb = { order: [], lists: {} };
-  let openPl = null;          // id shown in the playlist view
+  let openPl = popupState.keep("playlist", () => openPl) || null; // id shown in the playlist view
   let plSelecting = false;    // picking playlists to merge or delete
   const plPicked = new Set();
   let vSelecting = false;     // picking videos to remove
@@ -111,7 +111,7 @@
     vSelecting = false;
     vPicked.clear();
     renderOpenPlaylist();
-    showView("playlist", { title: plDb.lists[id]?.name || "Playlist", fresh });
+    showView("playlist", { fresh });
   }
 
   function renderOpenPlaylist() {
@@ -260,7 +260,7 @@
   registerView({
     name: "playlist",
     under: "playlists",
-    title: "Playlist",
+    get title() { return plDb.lists[openPl]?.name || "Playlist"; },
     backTitle: "All playlists",
     html: `
       <div class="pp-view-head">

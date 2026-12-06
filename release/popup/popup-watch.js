@@ -1,7 +1,7 @@
 // === Popup: what YouTube shows under the playing video ===
 // Under the Player view's card: the channel (subscribe), like and dislike,
 // save to your YouTube playlists or the extension's own, share, the player's
-// settings (speed, quality, captions), the description, and the comments in
+// settings (speed, quality, captions, audio only, sleep timer), the description, and the comments in
 // a tab beside Up Next. Details come from the video's YouTube page
 // (shared/yt-watch.js), signed in as you; the settings from the background
 // player itself.
@@ -30,7 +30,8 @@
   let subbed = null;    // subscribed on load
   let status = null;    // the latest player status
   let built = false;
-  let tab = "queue";
+  let tab = popupState.keep("playerTab", () => tab) || "queue";
+  const descOpen = popupState.keep("description", () => !!$("pw-desc")?.classList.contains("open"));
   const infoCache = new Map();
 
   // ─── Layout (built once, filled per video) ───
@@ -54,7 +55,7 @@
         <button class="pp-chip" id="pw-save" title="Save to a YouTube playlist">${ICONS.bookmark}<span>Save</span></button>
         <button class="pp-chip" id="pw-ours" title="Add to one of this extension's playlists">${ICONS.playlistAdd}<span>Playlist</span></button>
         <button class="pp-chip" id="pw-share" title="Copy the link">${ICONS.share}<span>Share</span></button>
-        <button class="pp-chip square" id="pw-settings" title="Speed, quality and captions">${ICONS.gear}</button>
+        <button class="pp-chip square" id="pw-settings" title="Speed, quality, captions, audio only and sleep timer">${ICONS.gear}</button>
       </div>
       <div class="pp-settings hidden" id="pw-settings-panel"></div>
       <div class="pp-desc" id="pw-desc" tabindex="0">
@@ -82,6 +83,9 @@
       const b = e.target.closest(".pp-tab");
       if (b) setTab(b.dataset.tab);
     });
+    // As they were when the popup closed.
+    desc.classList.toggle("open", !!descOpen);
+    setTab(tab);
   }
 
   const currentVideo = () => ({
@@ -377,7 +381,7 @@
     );
   }
 
-  // ─── Settings: speed, quality, captions ───
+  // ─── Settings: speed, quality, captions, audio only, sleep timer ───
   // A menu like YouTube's: one row per setting with its current value; a row
   // opens a page listing the choices (the current one ticked).
   const QUALITY = { hd2160: "2160p", hd1440: "1440p", hd1080: "1080p", hd720: "720p", large: "480p", medium: "360p", small: "240p", tiny: "144p", auto: "Auto" };
@@ -387,11 +391,13 @@
     quality: sv('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
     captions: sv('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/>'),
     translate: sv('<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>'),
+    sleep: sv('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
+    audio: sv('<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>'),
     next: sv('<polyline points="9 18 15 12 9 6"/>'),
     back: sv('<polyline points="15 18 9 12 15 6"/>'),
     tick: sv('<polyline points="20 6 9 17 4 12"/>'),
   };
-  let settingsPage = null; // null (the menu) | "speed" | "quality" | "captions" | "translate"
+  let settingsPage = null; // null (the menu) | "speed" | "quality" | "captions" | "translate" | "sleep"
   let paintedOptions = "";
   function toggleSettings() {
     const panel = $("pw-settings-panel");
@@ -402,8 +408,16 @@
     if (open) paintSettings();
   }
   const capName = (c) => (c.auto && !/auto/i.test(c.name) ? `${c.name} (auto-generated)` : c.name);
+  const sleepLeft = () => (status?.sleep?.at ? Math.max(1, Math.ceil((status.sleep.at - Date.now()) / 60000)) : 0);
+  const sleepText = () => (status?.sleep?.end ? "End of video" : sleepLeft() ? `${sleepLeft()} min left` : "Off");
   // The choices on each page: { label, on, cmd }.
   function choices(page, o) {
+    if (page === "sleep")
+      return [
+        { label: "Off", on: !status?.sleep, cmd: { action: "PLAYER_SLEEP" } },
+        ...[10, 20, 30, 45, 60, 90].map((m) => ({ label: `${m} minutes`, on: false, cmd: { action: "PLAYER_SLEEP", minutes: m } })),
+        { label: "End of video", on: !!status?.sleep?.end, cmd: { action: "PLAYER_SLEEP", end: true } },
+      ];
     if (page === "speed")
       return o.rates.map((r) => ({ label: r === 1 ? "Normal" : `${r}×`, on: Math.abs(o.rate - r) < 0.01, cmd: { cmd: "set-rate", rate: r } }));
     if (page === "quality") {
@@ -422,12 +436,18 @@
       ];
     return [];
   }
+  function toggleAudioOnly() {
+    playbackSettings.audioOnly = !playbackSettings.audioOnly;
+    savePlaybackSettings();
+    paintSettings(true);
+    window.pp.refreshPlayer();
+  }
   function paintSettings(force = false) {
     const panel = $("pw-settings-panel");
     if (!panel || panel.classList.contains("hidden")) return;
     const o = status?.options;
     // Only when something changed: status arrives every second.
-    const key = JSON.stringify([settingsPage, o || null]);
+    const key = JSON.stringify([settingsPage, o || null, sleepText(), playbackSettings.audioOnly]);
     if (!force && key === paintedOptions) return;
     paintedOptions = key;
     if (!o) {
@@ -445,6 +465,8 @@
         o.qualities.some((q) => QUALITY[q]) && ["quality", "Quality", QUALITY[o.quality] || "Auto"],
         ["captions", "Captions", cap ? capName(cap) : o.captions.length ? "Off" : "None"],
         o.caption && o.translations?.length && ["translate", "Auto-translate", o.translations.find((l) => l.code === o.translation)?.name || "Off"],
+        ["audio", "Audio only", playbackSettings.audioOnly ? "On" : "Off"],
+        ["sleep", "Sleep timer", sleepText()],
       ].filter(Boolean);
       panel.replaceChildren(
         ...rows.map(([page, label, value]) => {
@@ -453,13 +475,13 @@
           b.querySelector(".pp-set-name").textContent = label;
           b.querySelector(".pp-set-value").textContent = value;
           b.disabled = page === "captions" && !o.captions.length;
-          b.onclick = () => go(page);
+          b.onclick = () => (page === "audio" ? toggleAudioOnly() : go(page));
           return b;
         }),
       );
       return;
     }
-    const titles = { speed: "Playback speed", quality: "Quality", captions: "Captions", translate: "Auto-translate" };
+    const titles = { sleep: "Sleep timer", speed: "Playback speed", quality: "Quality", captions: "Captions", translate: "Auto-translate" };
     const head = el("button", "pp-set-back");
     head.innerHTML = `${SET_ICONS.back}<span></span>`;
     head.querySelector("span").textContent = titles[settingsPage];

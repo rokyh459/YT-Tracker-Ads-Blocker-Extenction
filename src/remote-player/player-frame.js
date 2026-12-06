@@ -97,6 +97,10 @@
       volume: ytVolume != null ? ytVolume / 100 : v ? v.volume : 1,
       muted: ytMuted != null ? ytMuted : v ? v.muted : false,
       options,
+      // playback.js, in this same frame: the most replayed moment ahead, and
+      // what it last did (skipped a promotion...).
+      jump: window.yttPlayback?.jumpAt() ?? null,
+      notice: window.yttPlayback?.notice || null,
     };
   }
 
@@ -272,6 +276,7 @@
       case "seek": if (v) v.currentTime = msg.time; break;
       case "skip": if (v) v.currentTime = Math.max(0, v.currentTime + msg.seconds); break;
       case "volume": if (role !== "popup") setVolume(msg.volume); break;
+      case "jump": window.yttPlayback?.jump(); break;
       case "next": document.querySelector(".ytp-next-button")?.click(); break;
     }
     push();
@@ -340,6 +345,7 @@
         currentPosition: s.currentTime,
         totalDuration: s.duration,
         isPlaying: true,
+        music: !!window.yttPlayback?.isMusic(s.videoId),
       }).catch(() => {});
     }
   }, 1000);

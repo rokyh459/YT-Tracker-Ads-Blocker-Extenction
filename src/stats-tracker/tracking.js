@@ -196,6 +196,7 @@ function updateStats(explicitVideoId, isFinalSync) {
           channelName: activeVideo.channelName,
           currentPosition: activeVideo.currentPosition || 0,
           totalDuration: activeVideo.totalDuration || 0,
+          music: !!window.yttPlayback?.isMusic(videoId),
         },
         (response) => {
           if (response && response.otherPlayingTabId && isPlaying) {

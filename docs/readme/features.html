@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .frame { width: 1280px; padding: 64px 56px 56px; }
+  header { text-align: center; margin-bottom: 44px; }
+  header h2 { margin-top: 12px; font-size: 44px; font-weight: 800; letter-spacing: -1.6px; }
+  header p { margin-top: 10px; color: var(--muted); font-size: 18px; }
+
+  .bento { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 300px; gap: 18px; }
+  .card { position: relative; overflow: hidden; padding: 28px; border-radius: 24px;
+          background: linear-gradient(180deg, #15151a, #0f0f12); border: 1px solid var(--line); }
+  .card .tile { margin-bottom: 18px; }
+  .card h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .card p { margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 330px; }
+  .glow::after { content: ""; position: absolute; inset: auto -80px -120px auto; width: 320px; height: 320px;
+                 background: radial-gradient(closest-side, rgba(225, 29, 72, 0.28), transparent); pointer-events: none; }
+
+  .wide { grid-column: span 2; }
+  .tall { grid-row: span 2; }
+
+  /* Background player: two screens bleeding off the right edge */
+  .player p { max-width: 290px; }
+  .player .shot { position: absolute; width: 230px; }
+  .player .a { right: 190px; top: 30px; z-index: 2; }
+  .player .b { right: -30px; top: 76px; opacity: 0.9; }
+
+  /* Music: tall card, screen at the bottom */
+  .music .shot { position: absolute; left: 50%; transform: translateX(-50%); top: 190px; width: 310px; }
+
+  /* No ads: a giant zero */
+  .ads p { max-width: 210px; }
+  .ads .big { position: absolute; right: 28px; top: 70px; font-size: 170px; font-weight: 800; letter-spacing: -10px; line-height: 1;
+              background: linear-gradient(180deg, rgba(251,113,133,0.9), rgba(225,29,72,0.05));
+              -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .ads .unit { position: absolute; right: 30px; top: 236px; color: var(--dim); font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+
+  /* No Shorts: the real block screen */
+  .shorts .shot { position: absolute; left: 28px; top: 178px; width: calc(100% - 56px); border-radius: 14px; }
+
+  /* Stats: analytics and channels side by side */
+  .stats p { max-width: 270px; }
+  .stats .shot { position: absolute; width: 215px; top: 30px; }
+  .stats .a { right: 250px; }
+  .stats .b { right: 20px; top: 60px; }
+
+  /* The rest, as a list */
+  .more ul { list-style: none; margin-top: 4px; display: grid; gap: 14px; }
+  .more li { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+  .more li small { display: block; color: var(--dim); font-weight: 500; font-size: 13px; margin-top: 1px; }
+  .more .tile { width: 34px; height: 34px; border-radius: 10px; margin: 0; box-shadow: none; }
+  .more .tile svg { width: 17px; height: 17px; }
+</style></head>
+<body><div class="frame">
+  <header>
+    <div class="eyebrow">Features</div>
+    <h2>Everything YouTube should have been.</h2>
+    <p>Cleaner pages, a player that follows you, and an honest look at your watch time.</p>
+  </header>
+
+  <div class="bento">
+    <div class="card wide player glow">
+      <div class="tile"><i data-icon="player"></i></div>
+      <h3>Background player</h3>
+      <p>Play from the toolbar popup and close it: the video keeps going, with or without a YouTube tab. A mini player follows you to every screen.</p>
+      <img class="shot a" src="../../assets/screenshots/popup/player.webp">
+      <img class="shot b" src="../../assets/screenshots/popup/mini.webp">
+    </div>
+
+    <div class="card tall music glow">
+      <div class="tile"><i data-icon="music"></i></div>
+      <h3>YouTube Music</h3>
+      <p>Search songs, albums and playlists, or start a radio from any song.</p>
+      <img class="shot" src="../../assets/screenshots/popup/music.webp">
+    </div>
+
+    <div class="card ads">
+      <div class="tile"><i data-icon="ads"></i></div>
+      <h3>No ads</h3>
+      <p>Video ads are removed before the player sees them. Ad slots vanish from feeds and search.</p>
+      <div class="big">0</div>
+      <div class="unit">ads played</div>
+    </div>
+
+    <div class="card shorts">
+      <div class="tile"><i data-icon="shorts"></i></div>
+      <h3>No Shorts</h3>
+      <p>Gone from Home, Subscriptions and the sidebar.</p>
+      <img class="shot" src="../../assets/screenshots/shorts.png">
+    </div>
+
+    <div class="card wide stats glow">
+      <div class="tile"><i data-icon="stats"></i></div>
+      <h3>Watch-time stats</h3>
+      <p>Real clock time, even with ten tabs open. Trends, a heatmap, time per channel and break reminders.</p>
+      <img class="shot a" src="../../assets/screenshots/popup/analytics.webp">
+      <img class="shot b" src="../../assets/screenshots/popup/channels.webp">
+    </div>
+
+    <div class="card more">
+      <ul>
+        <li><div class="tile"><i data-icon="skip"></i></div><div>Skip sponsors<small>SponsorBlock, with Undo</small></div></li>
+        <li><div class="tile"><i data-icon="resume"></i></div><div>Resume anywhere<small>Pick up where you left off</small></div></li>
+        <li><div class="tile"><i data-icon="focus"></i></div><div>Focus mode<small>Only the video, one key</small></div></li>
+        <li><div class="tile"><i data-icon="sync"></i></div><div>Sync with GitHub<small>A private repo you own</small></div></li>
+        <li><div class="tile"><i data-icon="lock"></i></div><div>Private by default<small>No account, no telemetry</small></div></li>
+      </ul>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body></html>

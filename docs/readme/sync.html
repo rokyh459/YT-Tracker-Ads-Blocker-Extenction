@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; }
+  .steps { display: grid; gap: 14px; }
+  .step { display: flex; gap: 18px; align-items: flex-start; padding: 22px 24px; }
+  .step h3 { font-size: 18px; }
+  .step p { margin-top: 4px; font-size: 14.5px; }
+  .how h3 { margin-bottom: 6px; }
+  .how ul { list-style: none; margin-top: 16px; display: grid; gap: 16px; }
+  .how li { display: flex; gap: 14px; align-items: flex-start; font-size: 15px; line-height: 1.5; color: #d4d4d8; }
+  .how li .tile { width: 34px; height: 34px; border-radius: 10px; box-shadow: none; }
+  .how li .tile svg { width: 17px; height: 17px; }
+  .how li b { color: #fafafa; }
+  .file { margin-top: 22px; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px;
+          background: #0a0a0c; border: 1px solid var(--line); font: 500 14px "JetBrains Mono", monospace; color: #d4d4d8; }
+  .file span { margin-left: auto; font: 500 12px Inter, sans-serif; color: var(--dim); }
+</style></head>
+<body><div class="frame section">
+  <div class="head">
+    <div class="eyebrow">Sync</div>
+    <h2>Every browser, one history.</h2>
+    <p>Combine your watch history, playlists and settings through a private GitHub repo that you own.</p>
+  </div>
+  <div class="wrap">
+    <div class="steps">
+      <div class="card step"><div class="num">1</div><div><h3>Create a private repo</h3><p>An empty one is fine, for example <code>your-name/youtube-data</code>.</p></div></div>
+      <div class="card step"><div class="num">2</div><div><h3>Sign in with GitHub</h3><p>In <b>Backup & Restore → GitHub Sync</b>, enter the code at github.com/login/device.</p></div></div>
+      <div class="card step"><div class="num">3</div><div><h3>Name this browser and Test</h3><p>Check the repo field, give the browser a name, and click <b>Test</b>.</p></div></div>
+      <div class="card step"><div class="num">4</div><div><h3>Repeat on your other browsers</h3><p>Same repo everywhere. That's it.</p></div></div>
+    </div>
+    <div class="card how glow">
+      <h3>How it works</h3>
+      <ul>
+        <li><span class="tile"><i data-icon="stats"></i></span><div><b>Never counted twice.</b> Each browser uploads only the time it recorded itself.</div></li>
+        <li><span class="tile"><i data-icon="sync"></i></span><div><b>Deletes carry over.</b> Remove a video or clear history once, and every browser follows.</div></li>
+        <li><span class="tile"><i data-icon="resume"></i></span><div><b>Every 15 minutes</b> and at browser start, or right away with <b>Sync now</b>.</div></li>
+        <li><span class="tile"><i data-icon="lock"></i></span><div><b>Minimal access.</b> The GitHub App can only touch the contents of the repo you install it on.</div></li>
+      </ul>
+      <div class="file"><i data-icon="playlist"></i>ytt-sync.json<span>one file, full history in commits</span></div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<style>.file svg { width: 18px; height: 18px; fill: none; stroke: var(--rose); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }</style>
+</body></html>

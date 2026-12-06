@@ -53,6 +53,8 @@ function syncSettingsUI() {
   const adBlockToggle = document.getElementById("adblock-toggle");
   if (adBlockToggle) adBlockToggle.checked = adBlockSettings.enabled;
 
+  if (typeof syncPlaybackSettingsUI === "function") syncPlaybackSettingsUI();
+
   const opacityToggle = document.getElementById("opacity-enabled-toggle");
   if (opacityToggle) opacityToggle.checked = opacitySettings.enabled;
 
@@ -658,6 +660,7 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
             navSearch: "Alt+K",
             navSubscriptions: "Alt+J",
             navPlaylists: "Alt+L",
+            navMusic: "Alt+N",
             navPlayer: "Alt+P",
             openMenu: "Alt+M",
             manualBackup: "Alt+I",
@@ -851,6 +854,8 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
       saveAdBlockSettings();
     };
   }
+
+  if (typeof bindPlaybackSettings === "function") bindPlaybackSettings();
 
   const focusModeToggle = document.getElementById("focus-mode-toggle");
   if (focusModeToggle) {
@@ -1269,7 +1274,7 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
           showAlertModal({
             title: "Invalid File",
             message:
-              "The selected file is not a valid YouTube Time Tracker backup. Please check the JSON format.",
+              "The selected file is not a valid Stillwatch backup. Please check the JSON format.",
             icon: "⚠️",
           });
           fileInput.value = "";
@@ -1747,13 +1752,14 @@ function renderKeybinds() {
         { id: "navSearch", label: "Search", desc: "Search YouTube in the popup", icon: icons.search },
         { id: "navSubscriptions", label: "Subscriptions", desc: "Channels you subscribe to", icon: icons.users },
         { id: "navPlaylists", label: "Playlists", desc: "Your playlists", icon: icons.playlists },
+        { id: "navMusic", label: "Music", desc: "YouTube Music: search, albums and playlists", icon: icons.disc },
         { id: "navPlayer", label: "Player", desc: "What's playing, and its list", icon: icons.music }
       ]
     },
     {
       title: "Feature Controls",
       actions: [
-        { id: "toggleSidebar", label: "Toggle Sidebar", desc: "Open or close the time tracker sidebar", icon: icons.history },
+        { id: "toggleSidebar", label: "Toggle Sidebar", desc: "Open or close the Stillwatch sidebar", icon: icons.history },
         { id: "toggleFloating", label: "Floating Mode", desc: "Toggle the resizable PiP video player", icon: icons.pip },
         { id: "toggleDislike", label: "Dislike Counter", desc: "Toggle visibility of the dislike count", icon: icons.dislike },
         { id: "toggleShorts", label: "Shorts Blocker", desc: "Instantly enable/disable the shorts filter", icon: icons.close },

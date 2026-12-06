@@ -390,7 +390,8 @@ function appendHistoryBatch() {
 
     // Small delay to allow the spinner to show up (even though local render is fast)
     setTimeout(() => {
-        const batch = fullSortedVideos.slice(loadedVideoCount, loadedVideoCount + historyPageSize);
+        const batch = fullSortedVideos.slice(loadedVideoCount, loadedVideoCount + Math.max(historyPageSize, firstBatchSize));
+        firstBatchSize = 0;
         const fragment = document.createDocumentFragment();
         
         batch.forEach(v => {

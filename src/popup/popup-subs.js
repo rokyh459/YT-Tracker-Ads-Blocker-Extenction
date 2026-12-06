@@ -5,12 +5,13 @@
 // box that searches inside that channel. Any video plays in the Player.
 
 (() => {
-  const { ICONS, el, $, messageRow, emptyState, registerView, showView, makeFeed } = window.pp;
+  const { ICONS, el, $, messageRow, emptyState, registerView, showView, makeFeed, saver, restoreFeed } = window.pp;
 
   const SUBS_KEY = "ytt_popup_subs"; // kept for the browser session
   let channels = null;               // [{ id, name, avatar, handle, subs }]
   let loading = false;
-  let channel = null;                // the open one
+  let channel = popupState.keep("channel", () => channel) || null; // the open one
+  const VIDEOS_KEY = "ytt_popup_channel";
 
   // The channel's picture, or its initial when there's none (or it fails).
   const avatarImg = (c, cls) => {
@@ -118,6 +119,7 @@
     decorate: (v) => ({ ...v, channel: v.channel || channel?.name || "" }),
     hideChannel: true,
     onBusy: (busy) => $("pp-ch-search-btn").classList.toggle("spinning", busy),
+    onChange: saver(VIDEOS_KEY),
   });
   const base = (c) => `https://www.youtube.com/channel/${encodeURIComponent(c.id)}`;
 
@@ -129,16 +131,13 @@
   }
   function searchChannel(q) {
     $("pp-ch-list-title").textContent = `Results for "${q}"`;
-    videos.load({ url: `${base(channel)}/search?query=${encodeURIComponent(q)}`, endpoint: "browse", emptyText: "Nothing on this channel matches that." });
+    videos.load({ url: `${base(channel)}/search?query=${encodeURIComponent(q)}`, endpoint: "browse", query: q, emptyText: "Nothing on this channel matches that." });
   }
 
   function openChannel(c) {
     const fresh = channel?.id !== c.id;
     channel = c;
-    $("pp-ch-subs").textContent = (c.subs || "").replace(/\s*subscribers?/i, " subs");
-    $("pp-ch-subs").classList.toggle("hidden", !c.subs);
-    $("pp-ch-search").placeholder = `Search ${c.name}`;
-    showView("channel", { title: c.name, fresh });
+    showView("channel", { fresh });
     if (fresh) showLatest();
   }
 
@@ -170,7 +169,7 @@
   registerView({
     name: "channel",
     under: "subs",
-    title: "Channel",
+    get title() { return channel?.name || "Channel"; },
     backTitle: "All subscriptions",
     html: `
       <div class="ytt-search-row">
@@ -189,6 +188,20 @@
         </div>
       </div>
       <ul id="pp-ch-videos" class="popup-list ytt-cardable"></ul>`,
+    onShow() {
+      if (!channel) return;
+      $("pp-ch-subs").textContent = (channel.subs || "").replace(/\s*subscribers?/i, " subs");
+      $("pp-ch-subs").classList.toggle("hidden", !channel.subs);
+      $("pp-ch-search").placeholder = `Search ${channel.name}`;
+      if (videos.state) return;
+      restoreFeed(
+        VIDEOS_KEY,
+        videos,
+        showLatest,
+        ({ opts }) => opts.query && ($("pp-ch-list-title").textContent = `Results for "${opts.query}"`),
+        ({ opts }) => opts.url.startsWith(`${base(channel)}/`),
+      );
+    },
     bind() {
       window.pp.dragScroll($("pp-ch-chips"));
       $("pp-ch-form").addEventListener("submit", (e) => {

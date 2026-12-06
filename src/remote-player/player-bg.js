@@ -120,8 +120,9 @@ async function bgOpen(video, startAt = 0) {
 
 // Play a video; the popup's picture follows. `focus` switches the popup to
 // its Player view: only for a video the user just picked, not when the list
-// moves on by itself (a video ended, a keyboard shortcut).
-async function playerOpen(video, startAt = 0, focus = false) {
+// moves on by itself (a video ended, a keyboard shortcut). Without a time it
+// starts where it was left (playback-bg.js).
+async function playerOpen(video, startAt = resumePoint(video.id), focus = false) {
   const reloaded = await bgOpen(video, startAt);
   if (!reloaded && mirrorId === video.id) {
     if (focus) popupPage?.postMessage({ type: "focus" });
@@ -130,7 +131,7 @@ async function playerOpen(video, startAt = 0, focus = false) {
   showInPopup(video, startAt, false, !focus);
 }
 
-async function playerPlay(video, startAt = 0) {
+async function playerPlay(video, startAt = resumePoint(video.id)) {
   let state = await getPlayerState();
   const existing = state.queue.findIndex((v) => v.id === video.id);
   if (existing >= 0) {
@@ -260,7 +261,26 @@ async function playerCommand(command) {
   }
 }
 
+// ─── Sleep timer ───
+// Pauses the player after a while, or when the current video ends. An alarm,
+// so it still goes off if Chrome has put this script to sleep meanwhile.
+const SLEEP_KEY = "ytt_sleep";
+let sleep = null; // { at: timestamp } | { end: true }
+chrome.storage.session.get(SLEEP_KEY).then((d) => (sleep = d[SLEEP_KEY] || null));
+async function setSleep(next) {
+  sleep = next;
+  await chrome.alarms.clear(SLEEP_KEY);
+  if (next?.at) await chrome.alarms.create(SLEEP_KEY, { when: next.at });
+  await chrome.storage.session.set({ [SLEEP_KEY]: next });
+}
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== SLEEP_KEY) return;
+  setSleep(null);
+  playerCommand({ cmd: "pause" });
+});
+
 async function playerStop() {
+  setSleep(null);
   bgPort = null;
   bgStatus = null;
   bgLoading = false;
@@ -288,6 +308,7 @@ let endedFor = null;
 function onEnded(videoId) {
   if (!videoId || endedFor === videoId) return;
   endedFor = videoId;
+  if (sleep?.end) return void setSleep(null); // the sleep timer: stop after this video
   return playerStep(1, true);
 }
 
@@ -456,11 +477,11 @@ function viewerMessage(port, msg) {
 
 // Tell the popup which video to show (muted, at this spot). `sync` loads it
 // quietly; otherwise the popup switches to its Player view.
-function showInPopup(video, time, paused, sync, playing = false) {
+function showInPopup(video, time, paused, sync) {
   if (!popupPage) return;
   mirrorId = video.id;
   mirrorAt = Date.now();
-  popupPage.postMessage({ type: "load", sync, playing, video, url: frameUrl("popup", video.id, time, paused) });
+  popupPage.postMessage({ type: "load", sync, video, url: frameUrl("popup", video.id, time, paused) });
 }
 // Popup opened: show what's playing (or paused) in the background.
 async function showCurrentInPopup() {
@@ -468,9 +489,7 @@ async function showCurrentInPopup() {
   const current = state.queue[state.index];
   if (!current) return;
   const live = bgStatus?.videoId === current.id ? bgStatus : null;
-  // Playing or paused, there's a video in the player: the reopened popup goes
-  // straight to its Player view (Clear there empties it).
-  showInPopup(current, live ? live.currentTime : state.lastTime || 0, live ? live.paused : true, true, true);
+  showInPopup(current, live ? live.currentTime : state.lastTime || 0, live ? live.paused : true, true);
 }
 
 async function handlePlayerMessage(request) {
@@ -507,7 +526,7 @@ async function handlePlayerMessage(request) {
         : null;
       if (source) listDone.delete(String(source.id).slice(3));
       await setPlayerState({ queue: videos, index, lastTime: 0, source });
-      await playerOpen(videos[index], 0, true);
+      await playerOpen(videos[index], request.startAt, true);
       if (index >= videos.length - 2) extendPlaylist();
       return { success: true };
     }
@@ -533,6 +552,10 @@ async function handlePlayerMessage(request) {
       }
       await playerCommand(request);
       return { success: true };
+    case "PLAYER_SLEEP":
+      // { minutes } | { end: true } (after this video) | neither: off
+      await setSleep(request.end ? { end: true } : request.minutes > 0 ? { at: Date.now() + request.minutes * 60000 } : null);
+      return { success: true, sleep };
     case "PLAYER_AUTOPLAY":
       autoplayOn = !!request.on;
       chrome.storage.local.set({ ytt_player_autoplay: autoplayOn }).catch(() => {});
@@ -555,6 +578,7 @@ async function handlePlayerMessage(request) {
         index: state.index,
         source: state.source || null,
         autoplay: autoplayOn,
+        sleep,
       };
     }
     case "PLAYER_SHOW": {

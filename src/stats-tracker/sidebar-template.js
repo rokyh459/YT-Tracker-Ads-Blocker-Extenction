@@ -29,7 +29,7 @@ function getSidebarHTML() {
                     <button id="view-back-btn" class="icon-back-btn" title="Go Back">
                         ${icons.prev}
                     </button>
-                    <h2 id="view-title-text">Stats Tracker</h2>
+                    <h2 id="view-title-text">Stillwatch</h2>
                 </div>
                 <div class="header-actions">
                     <button id="nav-history" title="Watch History${keybindHint("navHistory")}" class="active">${icons.history}</button>
@@ -378,6 +378,98 @@ function getSidebarHTML() {
                                 <span id="opacity-percentage-label">${Math.round(opacitySettings.value * 100)}%</span>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <h4 class="section-title">Playback</h4>
+                    <div class="settings-card">
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.resume}</span>
+                                    <span class="settings-item-label">Resume Videos</span>
+                                </div>
+                                <span class="settings-item-desc">Start a video where you left off. Songs start over</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="playback-resume-toggle" data-playback="resume" ${playbackSettings.resume ? "checked" : ""}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.skip}</span>
+                                    <span class="settings-item-label">Skip Promotions</span>
+                                </div>
+                                <span class="settings-item-desc">Skip sponsors and self-promotion inside videos, as marked by SponsorBlock users</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="playback-sponsors-toggle" data-playback="sponsors" ${playbackSettings.sponsors ? "checked" : ""}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.pip}</span>
+                                    <span class="settings-item-label">Automatic Floating Video</span>
+                                </div>
+                                <span class="settings-item-desc">Float the playing video when you switch tabs. Chrome asks once to allow it</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="playback-pip-toggle" data-playback="autoPip" ${playbackSettings.autoPip ? "checked" : ""}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.headphones}</span>
+                                    <span class="settings-item-label">Audio Only</span>
+                                </div>
+                                <span class="settings-item-desc">Show the thumbnail and load the lowest quality, to save data</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="playback-audio-toggle" data-playback="audioOnly" ${playbackSettings.audioOnly ? "checked" : ""}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.quality}</span>
+                                    <span class="settings-item-label">Default Quality</span>
+                                </div>
+                                <span class="settings-item-desc">Or the closest one a video has</span>
+                            </div>
+                            ${playbackDropdownHTML("playback-quality-dropdown", "quality")}
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.speed}</span>
+                                    <span class="settings-item-label">Default Speed</span>
+                                </div>
+                                <span class="settings-item-desc">Music and live streams play at normal speed</span>
+                            </div>
+                            ${playbackDropdownHTML("playback-speed-dropdown", "speed")}
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <div class="label-with-icon">
+                                    <span class="item-icon">${icons.users}</span>
+                                    <span class="settings-item-label">Speed per Channel</span>
+                                </div>
+                                <span class="settings-item-desc">Keep the speed you pick on a video for all of that channel</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="playback-channel-toggle" data-playback="channelSpeed" ${playbackSettings.channelSpeed ? "checked" : ""}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div id="playback-channels" class="playback-channels"></div>
                     </div>
                 </div>
 

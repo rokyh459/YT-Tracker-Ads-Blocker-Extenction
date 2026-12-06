@@ -48,6 +48,7 @@ let focusModeSettings = {
 let adBlockSettings = {
   enabled: true,
 };
+let playbackSettings = { ...yttPlaybackCore.DEFAULTS }; // playback/playback-core.js
 let keybindSettings = {
   toggleSidebar: "Alt+S",
   toggleFloating: "Alt+F",
@@ -65,6 +66,7 @@ let keybindSettings = {
   navSearch: "Alt+K",
   navSubscriptions: "Alt+J",
   navPlaylists: "Alt+L",
+  navMusic: "Alt+N",
   navPlayer: "Alt+P",
   openMenu: "Alt+M",
   manualBackup: "Alt+I",
@@ -100,6 +102,8 @@ let loadedVideoCount = 0;
 // delete also receives the background's VIDEO_DELETED broadcast for it.
 let inPlaceRemovedUids = new Set();
 const historyPageSize = 50;
+// A reopened popup starts with as many rows as it had (popup-state.js).
+let firstBatchSize = 0;
 let isInfiniteScrolling = false;
 
 // Per-view search queries (lowercased). Empty string = no filter.
@@ -126,6 +130,7 @@ async function initState() {
         "ytt_suggestions_settings",
         "ytt_focus_settings",
         "ytt_adblock_settings",
+        "ytt_playback_settings",
         "ytt_keybind_settings",
         "ytt_opacity_settings",
         "ytt_migrated",
@@ -164,7 +169,7 @@ async function initState() {
             if (failsafe) {
               const parsed = JSON.parse(failsafe);
               if (parsed && (parsed.allHistory || parsed.ytt_history)) {
-                console.log("YouTube Time Tracker: Found failsafe backup. Requesting restore...");
+                console.log("Stillwatch: Found failsafe backup. Requesting restore...");
                 
                 // Request background to import this backup properly (populates storage.local & IndexedDB)
                 safeSendMessage({
@@ -245,6 +250,7 @@ async function initState() {
             ...data.ytt_adblock_settings,
           };
         }
+        playbackSettings = { ...playbackSettings, ...data.ytt_playback_settings };
         if (data.ytt_keybind_settings) {
           keybindSettings = {
             ...keybindSettings,
@@ -262,7 +268,7 @@ async function initState() {
         // reload can apply these visual states before first paint.
         writeVisualFastPath();
 
-        console.log("YouTube Time Tracker: State initialized from storage.");
+        console.log("Stillwatch: State initialized from storage.");
         resolve();
       },
     );
@@ -516,6 +522,15 @@ function saveAdBlockSettings() {
   });
 }
 
+// Followed by playback/playback.js, on the pages and in the background player.
+function savePlaybackSettings() {
+  safeSendMessage({
+    action: "SAVE_SETTINGS",
+    type: "playback",
+    settings: playbackSettings,
+  });
+}
+
 function saveFocusModeSettings() {
   safeSendMessage({
     action: "SAVE_SETTINGS",
@@ -657,6 +672,10 @@ storage.onChanged.addListener((changes, area) => {
           ...{ enabled: true },
           ...(changes.ytt_adblock_settings.newValue || {}),
         };
+        needsUIRefresh = true;
+      }
+      if (changes.ytt_playback_settings) {
+        playbackSettings = { ...yttPlaybackCore.DEFAULTS, ...changes.ytt_playback_settings.newValue };
         needsUIRefresh = true;
       }
       if (changes.ytt_focus_settings) {

@@ -27,6 +27,7 @@
   btn.hidden = true;
   document.body.appendChild(btn);
 
+  window.yttSheetScroll = restoreSheetState(sidebar);
   bindSidebarEvents(sidebar, btn, { isDragging: false });
   isStatsOpen = true;
   renderStats();

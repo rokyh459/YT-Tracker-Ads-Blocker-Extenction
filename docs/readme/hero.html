@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .frame { width: 1280px; height: 640px;
+    background:
+      radial-gradient(640px 520px at 1000px 330px, rgba(225, 29, 72, 0.20), transparent 70%),
+      radial-gradient(900px 600px at 0 0, #17171c, transparent 70%),
+      var(--bg); }
+  .copy { position: absolute; left: 72px; top: 64px; width: 560px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 48px; height: 48px; }
+  .brand span { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  h1 { margin-top: 34px; font-size: 64px; line-height: 1.02; font-weight: 800; letter-spacing: -2.6px; }
+  h1 em { font-style: normal;
+          background: linear-gradient(90deg, var(--rose), var(--rose-2));
+          -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .feats { margin-top: 38px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .f { display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+       background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); border-radius: 16px; }
+  .f .tile { width: 40px; height: 40px; border-radius: 12px; }
+  .f .tile svg { width: 20px; height: 20px; }
+  .f b { display: block; font-size: 16px; font-weight: 700; letter-spacing: -0.2px; }
+  .f small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+
+  .shots { position: absolute; left: 676px; top: 0; width: 580px; height: 640px; }
+  .shots .shot { position: absolute; }
+  .s1 { left: 0;     top: 170px; width: 250px; opacity: 0.85; }
+  .s2 { left: 150px; top: 64px;  width: 300px; z-index: 2; }
+  .s3 { left: 330px; top: 190px; width: 250px; opacity: 0.85; }
+</style></head>
+<body><div class="frame">
+  <div class="copy">
+    <div class="brand"><img src="../../icons/icon.svg"><span>Stillwatch</span></div>
+    <h1>YouTube,<br>without <em>the noise.</em></h1>
+    <div class="feats">
+      <div class="f"><div class="tile"><i data-icon="ads"></i></div><div><b>No ads</b><small>Gone before the video starts</small></div></div>
+      <div class="f"><div class="tile"><i data-icon="shorts"></i></div><div><b>No Shorts</b><small>Out of every feed</small></div></div>
+      <div class="f"><div class="tile"><i data-icon="player"></i></div><div><b>Background player</b><small>Keeps playing when closed</small></div></div>
+      <div class="f"><div class="tile"><i data-icon="music"></i></div><div><b>YouTube Music</b><small>Search, albums, radio</small></div></div>
+      <div class="f"><div class="tile"><i data-icon="stats"></i></div><div><b>Watch-time stats</b><small>History, trends, channels</small></div></div>
+      <div class="f"><div class="tile"><i data-icon="skip"></i></div><div><b>Skip sponsors</b><small>SponsorBlock, built in</small></div></div>
+    </div>
+  </div>
+  <div class="shots">
+    <img class="shot s1" src="../../assets/screenshots/popup/search.webp">
+    <img class="shot s2" src="../../assets/screenshots/popup/player.webp">
+    <img class="shot s3" src="../../assets/screenshots/popup/music.webp">
+  </div>
+</div>
+<script src="icons.js"></script>
+</body></html>

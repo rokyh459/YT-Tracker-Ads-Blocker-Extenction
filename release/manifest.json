@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "YouTube Time Tracker",
-  "version": "1.2.0",
-  "description": "Take control of your YouTube experience. Track watch time, analyze viewing habits, and stay focused with an integrated Shorts blocker and intelligent break reminders.",
+  "name": "Stillwatch for YouTube",
+  "version": "1.1.0",
+  "description": "Watch YouTube on your terms: no ads or Shorts, focus mode, a background player, watch-time stats and break reminders.",
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
@@ -36,6 +37,7 @@
     "*://*.youtube.com/*",
     "https://zenquotes.io/*",
     "https://returnyoutubedislikeapi.com/*",
+    "https://sponsor.ajay.app/*",
     "https://api.github.com/*",
     "https://github.com/login/*",
     "*://*.youtube-nocookie.com/*"
@@ -58,6 +60,7 @@
         "*://www.youtube.com/*"
       ],
       "js": [
+        "playback.js",
         "player-frame.js"
       ],
       "run_at": "document_start",
@@ -99,10 +102,10 @@
     }
   ],
   "action": {
-    "default_title": "YouTube Time Tracker",
+    "default_title": "Stillwatch",
     "default_icon": {
       "16": "icons/icon16.png",
-      "32": "icons/icon48.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },

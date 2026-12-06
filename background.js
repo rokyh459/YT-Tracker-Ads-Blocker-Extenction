@@ -49,6 +49,7 @@ let keybindSettings = {
   navBrowse: "Alt+G",
   navSubscriptions: "Alt+J",
   navPlaylists: "Alt+L",
+  navMusic: "Alt+N",
   navPlayer: "Alt+P",
   openMenu: "Alt+M",
   manualBackup: "Alt+I",
@@ -278,13 +279,15 @@ runtime.onMessage.addListener((request, sender, sendResponse) => {
 
           // The background player's hidden page can't always read the
           // channel; the player knows it from where the video was picked.
-          if (!request.channelName && typeof playingVideo !== "undefined" && playingVideo?.id === request.videoId) {
+          if (!request.channelName && request.videoId && typeof playingVideo !== "undefined" && playingVideo?.id === request.videoId) {
             request.channelName = playingVideo.channel || "";
           }
           handleWatchTimeReport(request);
           safeResponse({ success: true, otherPlayingTabId });
         } else if (request.action.startsWith("PLAYER_")) {
           safeResponse(await handlePlayerMessage(request, sender));
+        } else if (request.action.startsWith("PLAYBACK_")) {
+          safeResponse(await handlePlaybackMessage(request));
         } else if (request.action.startsWith("PLAYLIST_")) {
           safeResponse(await handlePlaylistMessage(request));
         } else if (request.action.startsWith("GITHUB_")) {
@@ -531,8 +534,11 @@ function handleWatchTimeReport(data) {
       videoEntry.lastStarted = Date.now();
     }
 
-    if (currentPosition !== undefined && isFinite(currentPosition))
+    // A page that has just opened a video reports 0 before it plays: that
+    // isn't where it was left (playback-bg.js resumes from here).
+    if (currentPosition !== undefined && isFinite(currentPosition) && (currentPosition > 0 || delta > 0))
       videoEntry.currentPosition = currentPosition;
+    if (data.music) videoEntry.music = true; // songs start over, not where they were left
     if (
       totalDuration !== undefined &&
       isFinite(totalDuration) &&
@@ -652,6 +658,7 @@ function saveHistoryNow() {
       hideSuggestionsSettings,
       focusModeSettings,
       adBlockSettings,
+      playbackSettings,
       keybindSettings
   };
   playlistsForBackup()
@@ -691,6 +698,9 @@ function handleSettingsUpdate(data) {
   } else if (data.type === "adblock") {
     adBlockSettings = data.settings;
     storage.local.set({ ytt_adblock_settings: adBlockSettings });
+  } else if (data.type === "playback") {
+    playbackSettings = data.settings; // playback-bg.js
+    storage.local.set({ ytt_playback_settings: playbackSettings });
   }
 }
 
@@ -792,6 +802,7 @@ async function createBackup() {
         "ytt_focus_settings",
         "ytt_keybind_settings",
         "ytt_adblock_settings",
+        "ytt_playback_settings",
         "ytt_toggle_pos",
         "ytt_sidebar_width",
       ],
@@ -815,6 +826,7 @@ async function createBackup() {
       storageData.ytt_suggestions_settings || hideSuggestionsSettings,
     focusModeSettings: storageData.ytt_focus_settings || focusModeSettings,
     adBlockSettings: storageData.ytt_adblock_settings || adBlockSettings,
+    playbackSettings: storageData.ytt_playback_settings || playbackSettings,
     keybindSettings: storageData.ytt_keybind_settings || keybindSettings,
     playlists: await playlistsForBackup(),
     // Which part of allHistory came from other devices through GitHub sync,
@@ -900,6 +912,10 @@ async function handleImportBackup(data) {
       data.ytt_focus_settings || { enabled: false };
     adBlockSettings = data.adBlockSettings ||
       data.ytt_adblock_settings || { enabled: true };
+    playbackSettings = {
+      ...yttPlaybackCore.DEFAULTS,
+      ...(data.playbackSettings || data.ytt_playback_settings),
+    };
     // Merged, not replaced. A backup only carries the keybinds that existed
     // when it was taken, so restoring an older one used to silently delete
     // every shortcut added since — the action would then render as "None" in
@@ -924,6 +940,7 @@ async function handleImportBackup(data) {
       ytt_suggestions_settings: hideSuggestionsSettings,
       ytt_focus_settings: focusModeSettings,
       ytt_adblock_settings: adBlockSettings,
+      ytt_playback_settings: playbackSettings,
       ytt_keybind_settings: keybindSettings,
     };
 
@@ -963,6 +980,7 @@ async function handleImportBackup(data) {
         ytt_suggestions_settings: hideSuggestionsSettings,
         ytt_focus_settings: focusModeSettings,
         ytt_adblock_settings: adBlockSettings,
+        ytt_playback_settings: playbackSettings,
         ytt_keybind_settings: keybindSettings,
       },
     };

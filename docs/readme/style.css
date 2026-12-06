@@ -1,0 +1,63 @@
+/* Shared look for the README images. Each page is one image: tools/render-readme.js
+   renders it with Chrome at 2x into assets/readme/<page>.webp. */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=block");
+
+:root {
+  --bg: #0a0a0c;
+  --card: #121216;
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --dim: #71717a;
+  --rose: #fb7185;
+  --rose-2: #e11d48;
+  --rose-3: #881337;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { background: transparent; }
+body { font-family: Inter, system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+
+.frame {
+  position: relative; overflow: hidden; border-radius: 28px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(900px 600px at 0 0, #17171c, transparent 70%),
+    var(--bg);
+}
+
+/* Icon tile: solid rose gradient with a white line icon */
+.tile {
+  flex: none; display: grid; place-items: center;
+  width: 48px; height: 48px; border-radius: 14px;
+  background: linear-gradient(145deg, var(--rose), var(--rose-2) 55%, var(--rose-3));
+  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.tile svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.eyebrow { color: var(--rose); font-size: 13px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+
+/* A popup screenshot: the images already have rounded corners */
+.shot { display: block; border-radius: 20px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+
+/* Section pages: a frame with a centred heading, then content */
+.section { width: 1280px; padding: 64px 56px 56px; }
+.head { text-align: center; margin-bottom: 44px; }
+.head h2 { margin-top: 12px; font-size: 44px; font-weight: 800; letter-spacing: -1.6px; }
+.head p { margin: 10px auto 0; max-width: 860px; color: var(--muted); font-size: 18px; line-height: 1.5; }
+.card { position: relative; overflow: hidden; padding: 28px; border-radius: 24px;
+        background: linear-gradient(180deg, #15151a, #0f0f12); border: 1px solid var(--line); }
+.card h3 { font-size: 21px; font-weight: 700; letter-spacing: -0.4px; }
+.card p { margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.glow::after { content: ""; position: absolute; inset: auto -80px -120px auto; width: 320px; height: 320px;
+               background: radial-gradient(closest-side, rgba(225, 29, 72, 0.25), transparent); pointer-events: none; }
+code, .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+code { padding: 2px 7px; border-radius: 7px; background: rgba(255,255,255,0.07); color: #e4e4e7; font-size: 0.88em; }
+kbd { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 9px; border-radius: 8px;
+      font: 600 13px Inter, sans-serif; color: #f4f4f5;
+      background: linear-gradient(180deg, #26262c, #1a1a1f); border: 1px solid rgba(255,255,255,0.12);
+      box-shadow: 0 2px 0 rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08); }
+.num { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+       font-weight: 800; font-size: 18px; color: #fff;
+       background: linear-gradient(145deg, var(--rose), var(--rose-2) 55%, var(--rose-3));
+       box-shadow: 0 8px 24px rgba(225, 29, 72, 0.35), inset 0 1px 0 rgba(255,255,255,0.25); }
