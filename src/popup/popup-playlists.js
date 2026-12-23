@@ -178,7 +178,7 @@
       index = 0;
     }
     await send({ action: "PLAYER_PLAY_LIST", videos, index, source: { id, name: pl.name } });
-    showView("player");
+    showView("player", { fresh: true });
     window.pp.refreshPlayer();
   }
 

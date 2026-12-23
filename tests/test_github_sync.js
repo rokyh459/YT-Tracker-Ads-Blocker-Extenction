@@ -48,6 +48,8 @@ const total = (h) => Object.values(h).reduce((s, d) => s + d.watchTime, 0);
 // ─── Two browsers, one fake repo ───
 const repo = { sha: null, text: null, commits: 0, writeHook: null };
 const oauth = { polls: 0 };
+// Repos made through POST /user/repos (name → { private, files }); allowMake: false acts like an app without the permission.
+const made = { repos: {}, allowMake: true };
 async function fakeFetch(url, opts = {}) {
   const u = new URL(url);
   if (u.host === "github.com") {
@@ -59,6 +61,24 @@ async function fakeFetch(url, opts = {}) {
   }
   if (u.pathname === "/user") return { ok: true, status: 200, json: async () => ({ login: "me" }) };
   const json = (status, body) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body), clone() { return this; } });
+  if (u.pathname === "/user/repos" && opts.method === "POST") {
+    const body = JSON.parse(opts.body);
+    if (!made.allowMake) return json(403, { message: "Resource not accessible by integration" });
+    if (made.repos[body.name]) return json(422, { message: "name already exists on this account" });
+    made.repos[body.name] = { private: body.private, file: null };
+    return json(201, { full_name: `me/${body.name}`, private: body.private, size: 0 });
+  }
+  const mine = u.pathname.match(/^\/repos\/me\/([^/]+)(\/contents\/ytt-sync\.json)?$/);
+  if (mine && mine[1] !== "data") {
+    const r = made.repos[mine[1]];
+    if (!r) return json(404, { message: "Not Found" });
+    if (!mine[2]) return json(200, { full_name: `me/${mine[1]}`, private: r.private, size: r.file ? 1 : 0 });
+    if (opts.method === "PUT") {
+      r.file = Buffer.from(JSON.parse(opts.body).content, "base64").toString("utf8");
+      return json(200, {});
+    }
+    return r.file ? json(200, { sha: "m1", encoding: "base64", content: Buffer.from(r.file).toString("base64") }) : json(404, { message: "Not Found" });
+  }
   if (u.pathname === "/repos/me/data") return json(200, { full_name: "me/data", private: true, size: repo.sha ? 1 : 0 });
   if (u.pathname === "/repos/me/data/contents/ytt-sync.json") {
     if (opts.method === "PUT") {
@@ -118,6 +138,14 @@ function makeBrowser(name, history) {
   return {
     store,
     run: (code) => vm.runInContext(code, ctx),
+    withFetch: async (f, job) => {
+      ctx.fetch = f;
+      try {
+        return await job();
+      } finally {
+        ctx.fetch = fakeFetch;
+      }
+    },
     sync: (mode = "sync") => vm.runInContext(`githubSync(${JSON.stringify(mode)})`, ctx),
     history: () => vm.runInContext("allHistory", ctx),
     watch: (day, id, secs) =>
@@ -186,6 +214,16 @@ function makeBrowser(name, history) {
   await B.sync();
   assert.strictEqual(B.store.ytt_keybind_settings.navPlayer, "Alt+K");
 
+  // So does how often sync runs, though it sits beside the token in this
+  // browser's sync settings; nothing else of those goes.
+  await A.run(`handleGithubMessage({ action: "GITHUB_SAVE_SETTINGS", settings: { intervalValue: 1, intervalUnit: "hours" } })`);
+  await A.sync();
+  await B.sync();
+  assert.strictEqual(B.store.ytt_github_sync_settings.intervalValue, 1);
+  assert.strictEqual(B.store.ytt_github_sync_settings.intervalUnit, "hours");
+  assert.strictEqual(B.store.ytt_github_sync_settings.deviceName, "Desktop");
+  assert.strictEqual(B.store.ytt_sync_interval, undefined, "not stored as its own key");
+
   // "Back up now" uploads without changing anything here.
   B.watch(D, "ddd", 3);
   const beforeA = total(A.history());
@@ -227,7 +265,7 @@ function makeBrowser(name, history) {
   const cs = C.store.ytt_github_sync_settings;
   assert.strictEqual(cs.token, "user-token");
   assert.strictEqual(cs.auth.login, "me");
-  assert.strictEqual(cs.repo, "me/youtube-data", "repo filled in from the account");
+  assert.strictEqual(cs.repo, "me/watch-console-data", "repo filled in from the account");
   assert.strictEqual(cs.enabled, true);
   const view = await C.run(`handleGithubMessage({ action: "GITHUB_GET_SETTINGS" })`);
   assert.strictEqual(view.settings.login, "me");
@@ -352,6 +390,46 @@ function makeBrowser(name, history) {
 
     const empty = await B.run(`handleGithubMessage({ action: "GITHUB_RENAME_DEVICE", id: ${JSON.stringify(aId)}, name: "  " })`);
     assert.ok(!empty.success);
+  }
+
+  // The sync repo isn't there: it's made, private, and the first sync fills it.
+  {
+    const R = makeBrowser("Fresh", { [D]: { watchTime: 7, activeTime: 7, videos: [video(D, "r", 7)] } });
+    R.store.ytt_github_sync_settings = { enabled: true, repo: "", token: "t", auth: { login: "me" }, deviceName: "Fresh" };
+    const st = await R.sync();
+    assert.strictEqual(st.lastError, null, st.lastError);
+    assert.strictEqual(made.repos["watch-console-data"].private, true, "made private");
+    assert.ok(made.repos["watch-console-data"].file, "first sync wrote the file");
+    // Clearing the field falls back to the default.
+    await R.run(`handleGithubMessage({ action: "GITHUB_SAVE_SETTINGS", settings: { repo: " " } })`);
+    assert.strictEqual(R.store.ytt_github_sync_settings.repo, "me/watch-console-data");
+
+    // Another owner's repo is never made.
+    R.store.ytt_github_sync_settings.repo = "someone/else";
+    let e = await R.sync();
+    assert.match(e.lastError, /Repo not found/);
+    assert.ok(!made.repos.else);
+
+    // No permission to make repos: says how to do it by hand.
+    made.allowMake = false;
+    R.store.ytt_github_sync_settings.repo = "me/other-data";
+    e = await R.sync();
+    assert.match(e.lastError, /Couldn't make me\/other-data.*github\.com\/new\?name=other-data&visibility=private/);
+    made.allowMake = true;
+  }
+
+  // Renamed on GitHub: the old name is answered with the new repo, and kept.
+  {
+    const O = makeBrowser("Old", {});
+    O.store.ytt_github_sync_settings.repo = "me/old-name";
+    const realFetch = fakeFetch;
+    const st = await O.withFetch(async (url, opts) => {
+      const moved = url.includes("/repos/me/old-name");
+      const res = await realFetch(url.replace("/repos/me/old-name", "/repos/me/data"), opts);
+      return moved ? Object.assign(Object.create(res), res, { redirected: true }) : res;
+    }, () => O.sync());
+    assert.strictEqual(st.lastError, null, st.lastError);
+    assert.strictEqual(O.store.ytt_github_sync_settings.repo, "me/data", "new name saved");
   }
 
   console.log("GitHub sync tests passed");

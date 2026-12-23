@@ -1,5 +1,5 @@
 /**
- * Integration Test for Stillwatch
+ * Integration Test for Watch Console
  * 
  * This script mocks the Chrome extension environment to verify the fixes
  * for history deletion (race condition) and metadata overwrite.
@@ -53,7 +53,7 @@ function loadScript(filePath) {
 // --- TEST CASES ---
 
 async function runTests() {
-    console.log('🚀 Starting Stillwatch Integration Tests...\n');
+    console.log('🚀 Starting Watch Console Integration Tests...\n');
 
     try {
         await testRaceConditionFix();

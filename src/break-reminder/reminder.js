@@ -27,7 +27,15 @@ async function fetchZenQuote() {
   });
 }
 
-function showBreakModal(quote) {
+// Closes the break modal that's up, if any (resume: play on, as Keep watching).
+let breakModalClose = null;
+function closeBreakModal(resume = true) {
+  breakModalClose?.(resume);
+}
+
+// opts (the popup): onKeepWatching(), onGoWork(url) replace what the buttons
+// do on a YouTube page (play the video here; leave for the work URL).
+function showBreakModal(quote, opts = {}) {
   if (document.getElementById("break-reminder-modal")) return;
 
   // Default fallback if quote failed
@@ -129,7 +137,9 @@ function showBreakModal(quote) {
     }
   });
 
-  const dismissModal = () => {
+  const dismissModal = (resume = true) => {
+    if (breakModalClose !== dismissModal) return; // already closing
+    breakModalClose = null;
     overlay.classList.remove("visible");
     unlockPageScroll("break-modal"); // Restore scroll
     document.body.style.userSelect = ""; // Restore selection
@@ -143,10 +153,16 @@ function showBreakModal(quote) {
     breakModalShown = false;
     preFetchedQuote = null; // Clear pre-fetched for next cycle
 
+    if (!resume) return;
+    if (opts.onKeepWatching) return opts.onKeepWatching();
+    // Its system notification goes too.
+    safeSendMessage({ action: "REMINDER_CLEAR", kind: "break" });
+
     // Resume video playback
     const video = document.querySelector("video");
     if (video) video.play();
   };
+  breakModalClose = dismissModal;
 
   // Accessibility: Click outside to close
   overlay.onclick = (e) => {
@@ -190,7 +206,10 @@ function showBreakModal(quote) {
 
   if (goWorkBtn) {
     goWorkBtn.onclick = () => {
-      window.location.href = breakSettings.workUrl || "https://www.google.com";
+      const url = breakSettings.workUrl || "https://www.google.com";
+      if (opts.onGoWork) return opts.onGoWork(url);
+      safeSendMessage({ action: "REMINDER_CLEAR", kind: "break" });
+      window.location.href = url;
     };
   }
 }
@@ -276,9 +295,16 @@ function checkBreakReminder() {
     breakModalShown = true;
     video.pause();
     showBreakModal(preFetchedQuote);
+    // And as a system notification, for when this tab isn't the one in view.
+    safeSendMessage({ action: "REMINDER_NOTIFY", kind: "break" });
     updateTimerBadge(0);
   } else {
     updateTimerBadge(intervalMinutes - elapsed);
   }
 }
-// }
+
+// The break's system notification: its buttons act on this tab's modal.
+chrome.runtime.onMessage.addListener((request) => {
+  if (request.action === "BREAK_KEEP_WATCHING") closeBreakModal(true);
+  else if (request.action === "BREAK_GO_WORK") document.getElementById("break-go-work")?.click();
+});

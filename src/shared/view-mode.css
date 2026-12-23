@@ -1,25 +1,26 @@
-/* ─── List / card layout switch (view-mode.js) ─── */
+/* ─── List / card layout switch (view-mode.js) ───
+   One look everywhere: the search box's height, corners and colours. */
 
 .ytt-view-toggle {
-  --ytt-opt-w: 28px;
+  --ytt-opt-w: 34px;
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
-  padding: 2px;
-  border-radius: 100px;
-  background: var(--stats-btn-bg);
-  border: 1px solid var(--stats-border);
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--stats-input-bg);
+  border: 1px solid var(--stats-input-border);
   box-sizing: border-box;
 }
 /* The highlight slides under the chosen option */
 .ytt-view-toggle::before {
   content: "";
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
   width: var(--ytt-opt-w);
-  border-radius: inherit;
+  border-radius: 7px;
   background: var(--stats-primary);
   box-shadow: 0 2px 8px rgba(255, 0, 51, 0.3);
   transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -29,10 +30,10 @@
   position: relative;
   z-index: 1;
   width: var(--ytt-opt-w);
-  height: 24px;
+  height: 28px;
   padding: 0;
   border: none;
-  border-radius: 100px;
+  border-radius: 7px;
   background: transparent;
   color: var(--stats-text-secondary);
   display: flex;
@@ -44,9 +45,9 @@
 .ytt-view-opt:hover { color: var(--stats-text-primary); }
 .ytt-view-opt[aria-pressed="true"] { color: #fff; }
 .ytt-view-opt:focus-visible { outline: 2px solid var(--stats-primary); outline-offset: 1px; }
-.ytt-view-opt svg { width: 15px; height: 15px; display: block; }
+.ytt-view-opt svg { width: 16px; height: 16px; display: block; }
 
-/* Beside a search box: the box's height, corners and colours */
+/* Beside a search box: stretched to its height */
 .ytt-search-row {
   display: flex;
   align-items: stretch;
@@ -54,16 +55,7 @@
   margin-bottom: 14px;
 }
 .ytt-search-row > .list-search-bar { flex: 1; min-width: 0; margin: 0 !important; }
-.ytt-search-row > .ytt-view-toggle {
-  --ytt-opt-w: 34px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--stats-input-bg);
-  border-color: var(--stats-input-border);
-}
-.ytt-search-row > .ytt-view-toggle::before { top: 3px; bottom: 3px; left: 3px; border-radius: 7px; }
-.ytt-search-row .ytt-view-opt { height: auto; border-radius: 7px; }
-.ytt-search-row .ytt-view-opt svg { width: 16px; height: 16px; }
+.ytt-search-row .ytt-view-opt { height: auto; }
 
 /* ─── Grid layout, like YouTube's: a rounded picture with the text under it,
    no box around either ─── */

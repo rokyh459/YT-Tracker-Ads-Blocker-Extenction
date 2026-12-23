@@ -1,6 +1,6 @@
 /**
  * @file db.js
- * @description IndexedDB wrapper for Stillwatch backups.
+ * @description IndexedDB wrapper for Watch Console backups.
  */
 
 const DB_NAME = 'ytt_backups_db';

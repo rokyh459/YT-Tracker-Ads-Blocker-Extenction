@@ -17,7 +17,7 @@
       startAt: 0,
       source: { id: `yt:RDAMVM${v.id}`, name: `${v.title} radio`, mix: true },
     });
-    showView("player");
+    showView("player", { fresh: true });
   }
 
   const results = makeFeed({

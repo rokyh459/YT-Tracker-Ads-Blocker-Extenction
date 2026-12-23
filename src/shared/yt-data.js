@@ -128,27 +128,49 @@ const ytData = (() => {
     return null;
   }
 
+  // The first object under `root` with key `key` (its value), or null.
+  // `skip`: keys not to look inside.
+  function findKey(root, key, skip = []) {
+    let hit = null;
+    (function walk(o) {
+      if (hit || !o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      if (o[key]) return void (hit = o[key]);
+      for (const [k, v] of Object.entries(o)) if (!skip.includes(k)) walk(v);
+    })(root);
+    return hit;
+  }
+  const browseBody = (be) => (be?.browseId ? { browseId: be.browseId, ...(be.params ? { params: be.params } : {}) } : null);
+
   // The filter chips over a feed (home: All, Music, Gaming...; search: All,
   // Videos, Recently uploaded...; a channel: Latest, Popular, Oldest). Only the
   // first chip bar found. Each: { text, selected, token, endpoint } where
-  // token + endpoint ask youtubei for that filter's first batch.
+  // token + endpoint ask youtubei for that filter's first batch; a chip that
+  // opens a page of its own (a saved custom feed) has a browse body instead.
+  // Custom feed's chip carries its box with it (form: customFeedOf's shape),
+  // shown when it's picked, before anything is asked of YouTube.
+  function chipOf(c) {
+    const r = c?.chipCloudChipRenderer;
+    const vm = c?.chipViewModel;
+    const text = r ? textOf(r.text) : vm ? textOf(vm.text) : "";
+    if (!text) return null;
+    const ep = r ? r.navigationEndpoint : vm.tapCommand?.innertubeCommand;
+    const token = ep?.continuationCommand?.token || null;
+    const body = !token && browseBody(ep?.browseEndpoint);
+    const api = ep?.commandMetadata?.webCommandMetadata?.apiUrl || "";
+    const form = customFeedOf(c);
+    return {
+      text,
+      selected: !!(r ? r.isSelected : vm.selected),
+      token,
+      ...(body ? { body } : {}),
+      ...(form ? { form } : {}),
+      endpoint: /search/.test(api) ? "search" : "browse",
+    };
+  }
+  const CHIP_BARS = ["chipCloudRenderer", "feedFilterChipBarRenderer", "chipBarViewModel"];
   function collectChips(root) {
     let chips = null;
-    const chipOf = (c) => {
-      const r = c.chipCloudChipRenderer;
-      const vm = c.chipViewModel;
-      const text = r ? textOf(r.text) : vm?.text;
-      if (!text) return null;
-      const ep = r ? r.navigationEndpoint : vm.tapCommand?.innertubeCommand;
-      const token = ep?.continuationCommand?.token || null;
-      const api = ep?.commandMetadata?.webCommandMetadata?.apiUrl || "";
-      return {
-        text,
-        selected: !!(r ? r.isSelected : vm.selected),
-        token,
-        endpoint: /search/.test(api) ? "search" : "browse",
-      };
-    };
     (function walk(o) {
       if (chips || !o || typeof o !== "object") return;
       if (Array.isArray(o)) return o.forEach(walk);
@@ -161,6 +183,159 @@ const ytData = (() => {
       Object.values(o).forEach(walk);
     })(root);
     return chips || [];
+  }
+
+  // Chips YouTube adds to the bar after a reply (a new custom feed).
+  function insertedChips(root) {
+    const out = [];
+    (function walk(o) {
+      if (!o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      const ins = o.filterChipInsertionCommand;
+      if (ins?.chip) {
+        const c = chipOf(ins.chip);
+        if (c) out.push(c);
+        return;
+      }
+      Object.values(o).forEach(walk);
+    })(root);
+    return out;
+  }
+
+  // Every string `content` under o, joined (a banner's title and body).
+  function wordsOf(o) {
+    const words = [];
+    (function walk(x) {
+      if (!x || typeof x !== "object") return;
+      if (typeof x.content === "string" && x.content.trim()) return void words.push(x.content.trim());
+      Object.values(x).forEach(walk);
+    })(o);
+    return words.join(" ");
+  }
+
+  // YouTube's Custom feed: a box to describe a feed in your own words, with
+  // suggested prompts; a custom feed shows the box again above its videos to
+  // change the prompt. null when `root` has none. Chip bars aren't looked in:
+  // the box a chip carries is the chip's (chipOf).
+  // { title, subtitle, placeholder, value, maxChars, prompts: [{ text, token? }],
+  //   notice, error, submit } where submit is either
+  //   { kind: "talk", next: talkToRecsNextCommand, stepId, queryToken } or
+  //   { kind: "form", submitId | submitFormId, params, initialValues }.
+  // Two layouts: feedCustomizationFormViewModel (the chip's own box, sent
+  // with talkToRecsNextCommand) and customFeedCreatorViewModel +
+  // customFeedEditorViewModel (sent with submit_form).
+  function customFeedOf(root) {
+    return talkFormOf(findKey(root, "feedCustomizationFormViewModel", CHIP_BARS)) || creatorOf(root);
+  }
+
+  function talkFormOf(fm) {
+    if (!fm) return null;
+    const next = findKey(fm.submitButton, "talkToRecsNextCommand");
+    const upd = findKey(fm.onUpdateText, "talkToRecsUpdateTextCommand");
+    const box = findKey(fm.contents, "aiResponseBoxViewModel");
+    const prompts = [];
+    for (const c of findKey(box?.chipsShelf, "contents") || []) {
+      const vm = c.chipViewModel || c.buttonViewModel;
+      const sel = findKey(vm, "talkToRecsSelectCommand");
+      const text = sel?.selectedText || textOf(vm?.text) || vm?.title || "";
+      if (!text || prompts.some((p) => p.text === text)) continue;
+      // A chip that stands for itself (not text put in the box) is sent as a token.
+      const byText = !sel || /QUERY/.test(sel.selectBehavior || "") || !sel.token;
+      prompts.push(byText ? { text } : { text, token: sel.token });
+    }
+    const stepId = upd?.stepId || next?.stepIds?.[0] || "";
+    return {
+      title: textOf(fm.welcomeBannerTitle),
+      subtitle: textOf(fm.welcomeBannerSubtitle),
+      placeholder: textOf(fm.textInputPlaceholder) || "Describe what you want to see",
+      value: textOf(fm.textInputValue),
+      maxChars: 600,
+      prompts,
+      notice: wordsOf(box?.feedLimitBanner),
+      error: "",
+      submit: next ? { kind: "talk", next, stepId, queryToken: upd?.userQueryToken || "" } : null,
+    };
+  }
+
+  function creatorOf(root) {
+    const creator = findKey(root, "customFeedCreatorViewModel", CHIP_BARS);
+    const editor = findKey(root, "customFeedEditorViewModel", CHIP_BARS);
+    if (!creator && !editor) return null;
+    const composer = editor?.inputComposer?.chatInputComposerViewModel;
+    const schema = composer?.chatInputFormSchema;
+    const field = composer?.inputField?.textFieldViewModel;
+    const sc = schema?.submitConfig;
+    const prompts = [...(creator?.suggestedPrompts || []), ...(editor?.suggestedPrompts || [])]
+      .map((p) => textOf(p.suggestedPromptViewModel?.text))
+      .filter((t, i, all) => t && all.indexOf(t) === i)
+      .map((text) => ({ text }));
+    return {
+      title: textOf(creator?.title),
+      subtitle: "",
+      placeholder: field?.contentProperties?.placeholderText || "Describe what you want to see",
+      value: schema?.initialValues?.inputText || "",
+      maxChars: Number(field?.contentProperties?.maxCharacterCount) || 0,
+      prompts,
+      notice: wordsOf(creator?.alertBanner),
+      error: textOf(editor?.errorMessage),
+      submit:
+        sc && (sc.submitId !== undefined || sc.submitFormId)
+          ? { kind: "form", submitId: sc.submitId, submitFormId: sc.submitFormId, params: sc.params, initialValues: schema.initialValues || {} }
+          : null,
+    };
+  }
+
+  // Make (or change) a custom feed, as the box's send button does. `prompt`:
+  // { text } typed or a suggestion, or { text, token } for a suggestion sent
+  // as itself. The reply either holds the feed or the command that loads it;
+  // that's followed, so the result reads like a chip's first batch.
+  async function submitCustomFeed(cfg, submit, prompt) {
+    if (typeof prompt === "string") prompt = { text: prompt };
+    let reply;
+    if (submit.kind === "talk") {
+      // talkToRecsNextCommand: its browse page (or command), with the prompt
+      // as browseTalk2recsFormData, like youtube.com's resolver builds it.
+      const { next, stepId, queryToken } = submit;
+      const query = next.submitEmptyUserQuery ? "" : prompt.token ? "" : prompt.text;
+      const formData = {
+        browseTalk2recsFormData: {
+          selectedChipTokens: prompt.token ? [prompt.token] : [],
+          userQueries: query || !prompt.token ? [{ userQuery: query, ...(queryToken ? { userQueryToken: queryToken } : {}) }] : [],
+          submittedStepIds: next.stepIds?.length ? next.stepIds : stepId ? [stepId] : [],
+        },
+      };
+      const be = browseBody(next.browseEndpoint) || browseBody(findKey(next.command, "browseEndpoint"));
+      const token = !be && findKey(next.command, "continuationCommand")?.token;
+      if (!be && !token) throw new Error("YouTube didn't say where to send this");
+      reply = await api(cfg, "browse", { ...(be || { continuation: token }), formData });
+    } else {
+      const { submitId, submitFormId, params, initialValues } = submit;
+      reply = await api(cfg, "submit_form", {
+        formData: { chatInputFormData: { ...initialValues, inputText: prompt.text } },
+        submitBehavior: { submitAction: "SUBMIT_ACTION_SUBMISSION", allFields: true },
+        ...(submitFormId ? { submitFormId } : { submitId }),
+        ...(params ? { params } : {}),
+      });
+    }
+    if (collectVideos(reply).length) return reply;
+    let next = null;
+    (function walk(o) {
+      if (next || !o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      if (o.filterChipInsertionCommand) return; // the new chip's own command, below
+      const token = o.continuationCommand?.token;
+      if (token) return void (next = { continuation: token });
+      const be = browseBody(o.browseEndpoint);
+      if (be) return void (next = be);
+      Object.values(o).forEach(walk);
+    })(reply.onResponseReceived || reply.onResponseReceivedActions || reply.onResponseReceivedCommands);
+    // Nothing else: what the new feed's chip opens.
+    const added = insertedChips(reply);
+    if (!next && added[0]) next = added[0].token ? { continuation: added[0].token } : added[0].body || null;
+    if (!next) return reply;
+    const data = await api(cfg, "browse", next);
+    // Keep the new chip the submit reply announced.
+    return { ...data, _insertedChips: added };
   }
 
   // The token for the next batch: the last "load more" item in this chunk.
@@ -345,6 +520,51 @@ const ytData = (() => {
     return out;
   }
 
+  // A channel page's own header: { id, name, avatar, handle, subs, videos,
+  // description, subscribed }. "" for what isn't there; subscribed is null
+  // when the page doesn't say.
+  function readChannel(data) {
+    const meta = data?.metadata?.channelMetadataRenderer || {};
+    const head = data?.header?.pageHeaderRenderer?.content?.pageHeaderViewModel || {};
+    const old = data?.header?.c4TabbedHeaderRenderer || {};
+    const named = (n, what) => (/^[\d.,]+\s*[KMB]?$/i.test(n) ? `${n} ${what}${n === "1" ? "" : "s"}` : n);
+    let handle = textOf(old.channelHandleText);
+    let subs = textOf(old.subscriberCountText);
+    let videos = textOf(old.videosCountText);
+    for (const part of (head.metadata?.contentMetadataViewModel?.metadataRows || []).flatMap((r) => r.metadataParts || [])) {
+      const text = textOf(part.text).trim();
+      // Newest layout: "21.5M1.8K", one text with an icon between the counts.
+      const cut = part.text?.attachmentRuns?.[0]?.startIndex;
+      if (!text) continue;
+      if (/^@/.test(text)) handle ||= text;
+      else if (cut > 0 && cut < text.length) {
+        subs ||= named(text.slice(0, cut).trim(), "subscriber");
+        videos ||= named(text.slice(cut).trim(), "video");
+      } else if (!subs) subs = named(text, "subscriber");
+      else videos ||= named(text, "video");
+    }
+    let button = null;
+    let entity = null;
+    (function walk(o) {
+      if (!o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      entity ||= o.subscriptionStateEntity;
+      button ||= o.subscribeButtonRenderer;
+      Object.values(o).forEach(walk);
+    })([data?.header, data?.frameworkUpdates]);
+    const subscribed = entity ? !!entity.subscribed : button ? !!button.subscribed : null;
+    return {
+      id: meta.externalId || old.channelId || "",
+      name: meta.title || old.title || "",
+      avatar: bigThumb(head.image?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image?.sources || old.avatar?.thumbnails || meta.avatar?.thumbnails),
+      handle,
+      subs,
+      videos,
+      description: (meta.description || "").trim(),
+      subscribed,
+    };
+  }
+
   // Every channel the signed-in user subscribes to, A to Z.
   async function fetchSubscriptions(maxPages = 40) {
     const { data, cfg } = await fetchPage("https://www.youtube.com/feed/channels");
@@ -362,9 +582,10 @@ const ytData = (() => {
   }
 
   return {
-    textOf, collectVideos, collectChips, collectChannels, nextToken, jsonAfter, fetchPage, fetchMore, api,
+    textOf, collectVideos, collectChips, insertedChips, customFeedOf, submitCustomFeed, collectChannels, readChannel, nextToken, jsonAfter, fetchPage, fetchMore, api,
     playlistIdFrom, fetchPlaylist, fetchSubscriptions, relatedOf, fetchRelated, fetchHeat, fetchMixFrom,
   };
 })();
 
 if (typeof self !== "undefined") self.ytData = ytData;
+if (typeof module !== "undefined") module.exports = ytData;

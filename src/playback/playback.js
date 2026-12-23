@@ -265,8 +265,8 @@
     const t = jumpAt();
     if (t === null) return void (b && (b.hidden = true));
     if (!b?.isConnected) {
-      const controls = document.querySelector("#movie_player .ytp-right-controls");
-      if (!controls) return;
+      if (typeof insertPlayerButton !== "function") return;
+      if (!document.querySelector("#movie_player .ytp-right-controls")) return;
       b = document.createElement("button");
       b.id = "ytt-jump-btn";
       b.className = "ytp-button";
@@ -280,7 +280,7 @@
         if (typeof hidePlayerTooltip === "function") hidePlayerTooltip();
         jump();
       });
-      controls.prepend(b);
+      insertPlayerButton(b);
     }
     b.hidden = false;
   }

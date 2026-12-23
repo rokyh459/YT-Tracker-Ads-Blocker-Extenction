@@ -1,5 +1,5 @@
 /**
- * Icon generator for Stillwatch.
+ * Icon generator for Watch Console.
  *
  * Renders the SVG masters in ../icons to the PNGs the manifest uses:
  * icon.svg for 48 and 128, icon-small.svg (fewer details, thicker lines)

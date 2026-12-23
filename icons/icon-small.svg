@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <!-- Stillwatch at toolbar size: same mark, fewer details, thicker lines. -->
+  <!-- Watch Console at toolbar size: same mark, fewer details, thicker lines. -->
   <rect x="0" y="0" width="16" height="16" rx="4" fill="#e11d48"/>
   <rect x="6.5" y="1.5" width="3" height="2" rx="0.6" fill="#fff"/>
   <circle cx="8" cy="9" r="4.6" fill="none" stroke="#fff" stroke-width="1.6"/>

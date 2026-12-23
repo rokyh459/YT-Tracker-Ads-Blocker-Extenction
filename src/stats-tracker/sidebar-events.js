@@ -39,10 +39,6 @@ function syncSettingsUI() {
   if (reminderContainer)
     reminderContainer.style.display = backupSettings.reminderEnabled ? "flex" : "none";
 
-  const smartFullscreenToggle = document.getElementById("smart-fullscreen-toggle");
-  if (smartFullscreenToggle)
-    smartFullscreenToggle.checked = smartFullscreenSettings.enabled;
-
   const suggestionsToggle = document.getElementById("hide-suggestions-toggle");
   if (suggestionsToggle)
     suggestionsToggle.checked = hideSuggestionsSettings.enabled;
@@ -827,15 +823,6 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
     });
   }
 
-  const sfToggle = document.getElementById("smart-fullscreen-toggle");
-  if (sfToggle) {
-    sfToggle.onchange = (e) => {
-      e.stopPropagation();
-      smartFullscreenSettings.enabled = sfToggle.checked;
-      saveSmartFullscreenSettings();
-    };
-  }
-
   const suggestionsToggle = document.getElementById("hide-suggestions-toggle");
   if (suggestionsToggle) {
     suggestionsToggle.onchange = (e) => {
@@ -1218,11 +1205,6 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
                           ...opacitySettings,
                           ...s.ytt_opacity_settings,
                         };
-                      if (s.ytt_smart_fullscreen_settings)
-                        smartFullscreenSettings = {
-                          ...smartFullscreenSettings,
-                          ...s.ytt_smart_fullscreen_settings,
-                        };
                       if (s.ytt_keybind_settings)
                         keybindSettings = {
                           ...keybindSettings,
@@ -1236,8 +1218,6 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
                         applyDislikeCountState();
                       if (typeof applyOpacityState === "function")
                         applyOpacityState();
-                      if (typeof applyFloatingPlayerState === "function")
-                        applyFloatingPlayerState();
                     }
 
                     // Give storage.onChanged and DOM a moment to settle for total reliability
@@ -1274,7 +1254,7 @@ function bindSidebarEvents(sidebar, btn, dragStatus) {
           showAlertModal({
             title: "Invalid File",
             message:
-              "The selected file is not a valid Stillwatch backup. Please check the JSON format.",
+              "The selected file is not a valid Watch Console backup. Please check the JSON format.",
             icon: "⚠️",
           });
           fileInput.value = "";
@@ -1634,11 +1614,6 @@ function renderBackups() {
                         ...opacitySettings,
                         ...s.ytt_opacity_settings,
                       };
-                    if (s.ytt_smart_fullscreen_settings)
-                      smartFullscreenSettings = {
-                        ...smartFullscreenSettings,
-                        ...s.ytt_smart_fullscreen_settings,
-                      };
                     if (s.ytt_keybind_settings)
                       keybindSettings = {
                         ...keybindSettings,
@@ -1652,8 +1627,6 @@ function renderBackups() {
                       applyDislikeCountState();
                     if (typeof applyOpacityState === "function")
                       applyOpacityState();
-                    if (typeof applyFloatingPlayerState === "function")
-                      applyFloatingPlayerState();
                   }
 
                   // Give storage.onChanged and DOM a moment to settle for total reliability
@@ -1759,7 +1732,7 @@ function renderKeybinds() {
     {
       title: "Feature Controls",
       actions: [
-        { id: "toggleSidebar", label: "Toggle Sidebar", desc: "Open or close the Stillwatch sidebar", icon: icons.history },
+        { id: "toggleSidebar", label: "Toggle Sidebar", desc: "Open or close the Watch Console sidebar", icon: icons.history },
         { id: "toggleFloating", label: "Floating Mode", desc: "Toggle the resizable PiP video player", icon: icons.pip },
         { id: "toggleDislike", label: "Dislike Counter", desc: "Toggle visibility of the dislike count", icon: icons.dislike },
         { id: "toggleShorts", label: "Shorts Blocker", desc: "Instantly enable/disable the shorts filter", icon: icons.close },

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Stillwatch for YouTube",
+  "name": "Watch Console for YouTube",
   "version": "1.1.0",
   "description": "Watch YouTube on your terms: no ads or Shorts, focus mode, a background player, watch-time stats and break reminders.",
   "icons": {
@@ -13,12 +13,14 @@
     "storage",
     "webNavigation",
     "alarms",
+    "background",
     "unlimitedStorage",
     "declarativeNetRequest",
     "offscreen",
     "cookies",
     "contextMenus",
-    "debugger"
+    "debugger",
+    "notifications"
   ],
   "background": {
     "service_worker": "background.js"
@@ -102,7 +104,7 @@
     }
   ],
   "action": {
-    "default_title": "Stillwatch",
+    "default_title": "Watch Console",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

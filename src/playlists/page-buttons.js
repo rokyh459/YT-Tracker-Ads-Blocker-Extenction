@@ -2,7 +2,7 @@
 // - A "Save to playlist" button on thumbnails while hovered: one button that
 //   moves to whichever thumbnail the mouse is over, instead of one per video.
 // - A "Playlist" button on the watch page, next to Like / Share.
-// - A "Save to Stillwatch" button on YouTube's own playlists (playlist pages and
+// - A "Save to Watch Console" button on YouTube's own playlists (playlist pages and
 //   watch pages playing a list), which copies the whole list; on a mix,
 //   "Save mix" saves the videos in the watch page's mix panel.
 // - The right-click menu's "Save to playlist" asks this script which video
@@ -225,13 +225,13 @@
     if (v) yttOpenPlaylistPicker(v);
   };
 
-  const saveListBtn = pageButton("ytt-pl-savelist", "Save to Stillwatch");
+  const saveListBtn = pageButton("ytt-pl-savelist", "Save to Watch Console");
   saveListBtn.title = "Copy this YouTube playlist into your playlists";
 
   // Mixes (list ids starting RD) are made for you and have no playlist page
   // to copy, so a mix is saved from the videos in the watch page's panel.
   const isMix = (listId) => !!listId && listId.startsWith("RD");
-  const listLabel = () => (isMix(new URLSearchParams(location.search).get("list")) ? "Save mix" : "Save to Stillwatch");
+  const listLabel = () => (isMix(new URLSearchParams(location.search).get("list")) ? "Save mix" : "Save to Watch Console");
   function panelVideos() {
     const panel =
       document.querySelector("ytd-watch-flexy ytd-playlist-panel-renderer#playlist") ||

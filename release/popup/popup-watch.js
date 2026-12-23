@@ -16,6 +16,8 @@
       : n < 1e6
         ? new Intl.NumberFormat().format(n)
         : new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 }).format(n);
+  // Dislikes shorten from 100,000, to fit the room kept for them.
+  const fmtDislikes = (n) => (n < 1e5 ? fmtExact(n) : fmtCount(n));
   // "1,234 subscribers" → 1234; rounded counts ("5.08M") aren't exact: null.
   const exactCount = (t) => {
     const m = String(t || "").match(/^\s*([\d.,\s\u00a0\u202f]+)(\S*)/);
@@ -40,11 +42,13 @@
     built = true;
     $("pp-info").innerHTML = `
       <div class="pp-ch">
-        <img class="pp-ch-pic" id="pw-ch-pic" alt="" referrerpolicy="no-referrer">
-        <div class="pp-ch-text">
-          <span class="pp-ch-title" id="pw-ch-name"></span>
-          <span class="pp-ch-subs" id="pw-ch-subs"></span>
-        </div>
+        <button type="button" class="pp-ch-link" id="pw-ch-open" title="Open channel" disabled>
+          <img class="pp-ch-pic" id="pw-ch-pic" alt="" referrerpolicy="no-referrer">
+          <span class="pp-ch-text">
+            <span class="pp-ch-title" id="pw-ch-name"></span>
+            <span class="pp-ch-subs" id="pw-ch-subs"></span>
+          </span>
+        </button>
         <button class="pp-sub" id="pw-sub">Subscribe</button>
       </div>
       <div class="pp-chips">
@@ -71,6 +75,11 @@
     $("pw-like").onclick = () => rate("like");
     $("pw-dislike").onclick = () => rate("dislike");
     $("pw-sub").onclick = subscribeClick;
+    $("pw-ch-open").onclick = () => {
+      const ch = info?.channel;
+      if (!ch?.id) return;
+      window.pp.openChannel({ id: ch.id, name: ch.name, avatar: ch.avatar, handle: "", subs: ch.subscribers, subscribed: info.signedIn ? ch.subscribed : null });
+    };
     $("pw-save").onclick = openSave;
     $("pw-ours").onclick = () => videoId && window.yttOpenPlaylistPicker?.(currentVideo());
     $("pw-share").onclick = share;
@@ -200,12 +209,13 @@
       pic.src = ch.avatar;
     }
     $("pw-ch-name").textContent = ch.name || v.channel || "";
+    $("pw-ch-open").disabled = !ch.id;
     paintSubCount();
     paintSub();
     paintLikes();
     const meta = [info?.views, info?.date].filter(Boolean).join(" · ");
     $("pw-meta").textContent = info ? meta : "Loading…";
-    $("pw-desc-text").textContent = info?.description || "";
+    $("pw-desc-text").textContent = info ? info.description || "No description." : "";
     $("pw-desc").classList.toggle("empty", !!info && !info.description);
     $("pw-c-n").textContent = info?.commentCount || "";
     paintRelated();
@@ -232,8 +242,8 @@
     $("pw-like").classList.toggle("on", l.status === "like");
     $("pw-dislike").classList.toggle("on", l.status === "dislike");
     const likeText = l.total != null ? fmtExact(l.total - (rated === "like" ? 1 : 0) + (l.status === "like" ? 1 : 0)) : l.status === "like" ? l.countLiked : l.count;
-    $("pw-like-n").textContent = likeText || "Like";
-    $("pw-dislike-n").textContent = dislikes == null ? "" : fmtExact(Math.max(0, dislikes + shift(l.status, "dislike")));
+    $("pw-like-n").textContent = info ? likeText || "Like" : "–";
+    $("pw-dislike-n").textContent = dislikes == null ? "–" : fmtDislikes(Math.max(0, dislikes + shift(l.status, "dislike")));
   }
   function paintSubCount() {
     const ch = info?.channel || {};
@@ -294,6 +304,7 @@
     try {
       await ytWatch.subscribe(ch.id, want, videoId);
       restoreLater(videoId);
+      window.pp.subscriptionChanged({ id: ch.id, name: ch.name, avatar: ch.avatar, handle: "", subs: ch.subscribers }, want);
       toast(want ? "Subscribed" : "Unsubscribed", ch.name, want ? ICONS.check : ICONS.close);
     } catch (e) {
       ch.subscribed = !want;
@@ -301,6 +312,13 @@
       toast("Couldn't do that", e.message, ICONS.close);
     }
   }
+
+  // Subscribed or unsubscribed on the channel's page: the same here.
+  document.addEventListener("pp-subscription", (e) => {
+    const { channel, on } = e.detail;
+    for (const i of new Set([...infoCache.values(), info])) if (i?.channel?.id === channel.id) i.channel.subscribed = on;
+    if (built && info?.channel?.id === channel.id) paintSub();
+  });
 
   // ─── Share ───
   async function share() {
@@ -731,8 +749,8 @@
       info = null;
       resetComments();
       dislikes = rated = subbed = null;
-      $("pw-like-n").textContent = "";
-      $("pw-dislike-n").textContent = "";
+      $("pw-like-n").textContent = "–";
+      $("pw-dislike-n").textContent = "–";
       $("pw-settings-panel").classList.add("hidden");
       $("pw-settings").classList.remove("on");
       load(id);

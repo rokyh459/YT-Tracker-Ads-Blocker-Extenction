@@ -1,5 +1,5 @@
 /**
- * Stillwatch - Verification Test Suite
+ * Watch Console - Verification Test Suite
  * 
  * Verifies key-agnostic backup imports and instant UI synchronization.
  */

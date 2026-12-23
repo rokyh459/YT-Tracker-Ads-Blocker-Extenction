@@ -1,5 +1,12 @@
 // === History View Rendering ===
 
+// Runs every second while a video plays: text that hasn't changed isn't
+// written again (each write counts as a change to the page's observers).
+function setTextIfChanged(el, text) {
+    text = String(text);
+    if (el && el.textContent !== text) el.textContent = text;
+}
+
 function renderStats() {
     let displayWatchTime = 0;
     let displayVideos = [];
@@ -28,14 +35,14 @@ function renderStats() {
             const dayData = allHistory[key];
             if (dayData) {
                 displayWatchTime += dayData.watchTime;
-                displayVideos = displayVideos.concat(dayData.videos);
+                for (const v of dayData.videos) displayVideos.push(v);
                 displayDuration += (dayData.activeTime || 0);
             }
         }
     } else if (selectedDayFilter === 'all') {
         Object.values(allHistory).forEach(day => {
             displayWatchTime += day.watchTime;
-            displayVideos = displayVideos.concat(day.videos);
+            for (const v of day.videos) displayVideos.push(v);
             displayDuration += (day.activeTime || 0);
         });
     } else {
@@ -62,7 +69,7 @@ function renderStats() {
     // --- Phase 1: Structural Rebuild (Full render if view/filter changed) ---
     if (activeView === 'history') {
         const titleEl = document.getElementById('history-title');
-        if (titleEl) titleEl.textContent = getDisplayTitle();
+        setTextIfChanged(titleEl, getDisplayTitle());
         const durationEl = document.getElementById('session-duration');
         const watchTimeEl = document.getElementById('total-watch-time');
         const countEl = document.getElementById('videos-count');
@@ -71,20 +78,21 @@ function renderStats() {
         // Update basic counts
         if (durationEl) {
             if (selectedDayFilter === 'today') {
-                durationEl.parentElement.style.display = 'flex';
-                durationEl.textContent = formatTime(displayDuration);
-            } else {
+                if (durationEl.parentElement.style.display !== 'flex') durationEl.parentElement.style.display = 'flex';
+                setTextIfChanged(durationEl, formatTime(displayDuration));
+            } else if (durationEl.parentElement.style.display !== 'none') {
                 durationEl.parentElement.style.display = 'none';
             }
         }
-        if (watchTimeEl) watchTimeEl.textContent = formatTime(displayWatchTime);
-        if (countEl) countEl.textContent = displayVideos.length;
+        setTextIfChanged(watchTimeEl, formatTime(displayWatchTime));
+        setTextIfChanged(countEl, displayVideos.length);
         // The cards share one value size, set by the longest value shown
         // (dashboard.css), so a long time shrinks all three together.
         const dash = countEl?.closest('.stats-dashboard');
         if (dash) {
             const shown = [durationEl, watchTimeEl, countEl].filter((el) => el && el.parentElement.style.display !== 'none');
-            dash.style.setProperty('--ytt-chars', Math.max(7, ...shown.map((el) => el.textContent.length)));
+            const chars = String(Math.max(7, ...shown.map((el) => el.textContent.length)));
+            if (dash.style.getPropertyValue('--ytt-chars') !== chars) dash.style.setProperty('--ytt-chars', chars);
         }
 
         const needsFullRebuild = (activeView !== lastRenderedView || 
@@ -153,25 +161,31 @@ function renderStats() {
                 displayVideos : 
                 displayVideos.filter(v => v.channelName === selectedChannelForVideos);
 
-            // Determine which video should be at the top
+            // Determine which video should be at the top. (One pass for the
+            // newest: sorting them all every second cost the most here.)
             let topVideoUid = null;
             const localVideo = targetVideos.find(v => v.uid === currentUid);
             if (localVideo && localVideo.isPlaying) {
                 topVideoUid = localVideo.uid;
             } else {
-                const latestGlobal = [...targetVideos].sort((a, b) => {
-                    const aTime = a.lastStarted || a.lastUpdated || 0;
-                    const bTime = b.lastStarted || b.lastUpdated || 0;
-                    return bTime - aTime;
-                })[0];
-                if (latestGlobal) topVideoUid = latestGlobal.uid;
+                let latest = null, latestTime = -Infinity;
+                for (const v of targetVideos) {
+                    const t = v.lastStarted || v.lastUpdated || 0;
+                    if (t > latestTime) { latest = v; latestTime = t; }
+                }
+                if (latest) topVideoUid = latest.uid;
             }
 
-            targetVideos.forEach(videoData => {
-                const item = targetList.querySelector(`.history-item[data-uid="${videoData.uid}"]`);
+            // Only the rows on the page (a page of them, not every video in
+            // the range): looked up once, not searched for per video.
+            const rows = new Map();
+            for (const row of targetList.querySelectorAll('.history-item[data-uid]')) if (!rows.has(row.dataset.uid)) rows.set(row.dataset.uid, row);
+
+            if (rows.size) targetVideos.forEach(videoData => {
+                const item = rows.get(videoData.uid);
                 if (item) {
                     const isActive = videoData.uid === currentUid;
-                    item.classList.toggle('active-tab-video', isActive);
+                    if (item.classList.contains('active-tab-video') !== isActive) item.classList.toggle('active-tab-video', isActive);
                     
                     if (videoData.uid === topVideoUid && item.previousElementSibling) {
                         targetList.prepend(item);
@@ -213,8 +227,13 @@ function renderStats() {
                 chanMap[c] = (chanMap[c] || 0) + (v.watchedDuration || 0);
             });
 
+            // The cards on the page, looked up once (not searched for per channel).
+            const cards = new Map();
+            for (const c of listEl.querySelectorAll('.channel-card-detailed[data-channel]')) {
+                if (!cards.has(c.dataset.channel)) cards.set(c.dataset.channel, c);
+            }
             Object.entries(chanMap).forEach(([chanName, duration]) => {
-                const card = listEl.querySelector(`.channel-card-detailed[data-channel="${chanName}"]`);
+                const card = cards.get(chanName);
                 if (card) {
                     const percent = displayWatchTime > 0 ? Math.round((duration / displayWatchTime) * 100) : 0;
                     

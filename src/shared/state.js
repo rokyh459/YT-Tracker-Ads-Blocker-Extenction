@@ -36,9 +36,6 @@ let backupSettings = {
 let retentionSettings = {
   duration: -1, // Default: unlimited (never prune history)
 };
-let smartFullscreenSettings = {
-  enabled: true,
-};
 let hideSuggestionsSettings = {
   enabled: false,
 };
@@ -126,7 +123,6 @@ async function initState() {
         "ytt_dislike_settings",
         "ytt_backup_settings",
         "ytt_retention_settings",
-        "ytt_smart_fullscreen_settings",
         "ytt_suggestions_settings",
         "ytt_focus_settings",
         "ytt_adblock_settings",
@@ -169,7 +165,7 @@ async function initState() {
             if (failsafe) {
               const parsed = JSON.parse(failsafe);
               if (parsed && (parsed.allHistory || parsed.ytt_history)) {
-                console.log("Stillwatch: Found failsafe backup. Requesting restore...");
+                console.log("Watch Console: Found failsafe backup. Requesting restore...");
                 
                 // Request background to import this backup properly (populates storage.local & IndexedDB)
                 safeSendMessage({
@@ -226,12 +222,6 @@ async function initState() {
             ...data.ytt_retention_settings,
           };
         }
-        if (data.ytt_smart_fullscreen_settings) {
-          smartFullscreenSettings = {
-            ...smartFullscreenSettings,
-            ...data.ytt_smart_fullscreen_settings,
-          };
-        }
         if (data.ytt_suggestions_settings) {
           hideSuggestionsSettings = {
             ...hideSuggestionsSettings,
@@ -268,7 +258,7 @@ async function initState() {
         // reload can apply these visual states before first paint.
         writeVisualFastPath();
 
-        console.log("Stillwatch: State initialized from storage.");
+        console.log("Watch Console: State initialized from storage.");
         resolve();
       },
     );
@@ -337,7 +327,10 @@ function safeStorageGet(keys, callback) {
 // Runtime message listener for instant syncing & failsafe
 runtime.onMessage.addListener((request) => {
   if (request.action === "HISTORY_UPDATE") {
-    allHistory = request.allHistory;
+    // The live update carries only the day that changed.
+    if (request.day) {
+      if (request.dayData) allHistory[request.day] = request.dayData;
+    } else allHistory = request.allHistory;
     // Only re-render if the stats panel is actually open
     if (isStatsOpen) {
       renderStats();
@@ -599,10 +592,11 @@ storage.onChanged.addListener((changes, area) => {
     if (area === "local") {
       let needsUIRefresh = false;
       let visualChanged = false;
+      let historyChanged = false; // history only: the settings controls stay as they are
 
       if (changes.ytt_history) {
         allHistory = changes.ytt_history.newValue || {};
-        needsUIRefresh = true;
+        historyChanged = true;
       }
       if (changes.ytt_shorts_settings) {
         const newValue = changes.ytt_shorts_settings.newValue || {
@@ -648,13 +642,6 @@ storage.onChanged.addListener((changes, area) => {
             lastReminderTime: 0,
           },
           ...(changes.ytt_backup_settings.newValue || {}),
-        };
-        needsUIRefresh = true;
-      }
-      if (changes.ytt_smart_fullscreen_settings) {
-        smartFullscreenSettings = {
-          ...{ enabled: false },
-          ...(changes.ytt_smart_fullscreen_settings.newValue || {}),
         };
         needsUIRefresh = true;
       }
@@ -704,7 +691,7 @@ storage.onChanged.addListener((changes, area) => {
       if (needsUIRefresh && isStatsOpen) {
         if (typeof syncSettingsUI === "function") syncSettingsUI();
         renderStats();
-      }
+      } else if (historyChanged && isStatsOpen) renderStats();
     }
   } catch (e) {
     if (e.message.includes("context invalidated")) {
@@ -715,10 +702,6 @@ storage.onChanged.addListener((changes, area) => {
 
 function saveRetentionSettings() {
   safeStorageSet({ ytt_retention_settings: retentionSettings });
-}
-
-function saveSmartFullscreenSettings() {
-  safeStorageSet({ ytt_smart_fullscreen_settings: smartFullscreenSettings });
 }
 
 /**

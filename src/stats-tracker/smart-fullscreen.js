@@ -8,16 +8,8 @@ function setupSmartFullscreen() {
 }
 
 function applyFloatingPlayerState() {
-  if (!smartFullscreenSettings.enabled) {
-    removeFloatingButton();
-    return;
-  }
-
-  const controls =
-    document.querySelector(".ytp-right-controls") ||
-    document.querySelector(".ytp-chrome-controls");
-
-  if (!controls || document.getElementById("ytt-floating-btn")) return;
+  if (document.getElementById("ytt-floating-btn")) return;
+  if (!document.querySelector("#movie_player .ytp-right-controls")) return;
 
   const btn = document.createElement("button");
   btn.id = "ytt-floating-btn";
@@ -34,8 +26,22 @@ function applyFloatingPlayerState() {
     toggleNativePiP();
   };
 
-  // Insert at the beginning of right controls
-  controls.insertBefore(btn, controls.firstChild);
+  insertPlayerButton(btn);
+}
+
+// Puts one of our buttons in the player's right-hand controls, beside
+// YouTube's own. The newer player groups those buttons inside the right
+// controls and shows only the groups, so a button added straight to the
+// container never shows: it goes in the group YouTube's buttons are in.
+function insertPlayerButton(btn) {
+  const controls = document.querySelector("#movie_player .ytp-right-controls");
+  if (!controls) return false;
+  const anchor = controls.querySelector(
+    ".ytp-subtitles-button, .ytp-settings-button, .ytp-fullscreen-button",
+  );
+  const group = anchor ? anchor.parentElement : controls;
+  group.insertBefore(btn, anchor || group.firstChild);
+  return true;
 }
 
 function showPlayerTooltip(target, text) {
@@ -59,16 +65,6 @@ function showPlayerTooltip(target, text) {
 function hidePlayerTooltip() {
   const tooltip = document.getElementById("ytt-player-tooltip");
   if (tooltip) tooltip.classList.remove("visible");
-}
-
-function removeFloatingButton() {
-  const btn = document.getElementById("ytt-floating-btn");
-  if (btn) btn.remove();
-
-  // If in PiP, exit it
-  if (document.pictureInPictureElement) {
-    document.exitPictureInPicture().catch(() => {});
-  }
 }
 
 let isTogglingPiP = false;

@@ -81,19 +81,24 @@ function yttGlassAxis(el) {
 }
 
 // Put each overlay over its element, clipped to whatever scrolls around it.
+// Runs every frame while anything scrolls, so it measures every element
+// first and only then writes: a write between two measurements makes the
+// browser lay the page out again for each one. Unchanged styles aren't
+// written again.
 function yttGlassPlace() {
   yttGlass.frame = 0;
-  for (const [el, { bar, root }] of yttGlass.bars) {
+  const placed = [];
+  for (const [el, entry] of yttGlass.bars) {
     if (!el.isConnected) {
-      bar.destroy();
-      root.remove();
+      entry.bar.destroy();
+      entry.root.remove();
       yttGlass.bars.delete(el);
       continue;
     }
     const shown = el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : el.offsetParent !== null;
-    const r = el.getBoundingClientRect();
-    if (!shown || !r.width || !r.height) {
-      root.style.display = "none";
+    const r = shown ? el.getBoundingClientRect() : null;
+    if (!r || !r.width || !r.height) {
+      placed.push([entry, null]);
       continue;
     }
     // Clip to scrolling/clipping ancestors (a list inside the scrolled sheet).
@@ -107,15 +112,26 @@ function yttGlassPlace() {
       bottom = Math.min(bottom, pr.bottom);
       right = Math.min(right, pr.right);
     }
-    const s = root.style;
-    s.display = "";
-    s.top = `${r.top}px`;
-    s.left = `${r.left}px`;
-    s.width = `${r.width}px`;
-    s.height = `${r.height}px`;
-    s.clipPath = bottom <= top || right <= left ? "inset(100%)" : `inset(${top - r.top}px ${r.right - right}px ${r.bottom - bottom}px ${left - r.left}px)`;
-    bar.update();
+    const clip = bottom <= top || right <= left ? "inset(100%)" : `inset(${top - r.top}px ${r.right - right}px ${r.bottom - bottom}px ${left - r.left}px)`;
+    placed.push([entry, `${r.top}|${r.left}|${r.width}|${r.height}|${clip}`, r, clip]);
   }
+  for (const [entry, key, r, clip] of placed) {
+    const s = entry.root.style;
+    if (!key) {
+      if (entry.key !== "none") { entry.key = "none"; s.display = "none"; }
+      continue;
+    }
+    if (entry.key !== key) {
+      entry.key = key;
+      s.display = "";
+      s.top = `${r.top}px`;
+      s.left = `${r.left}px`;
+      s.width = `${r.width}px`;
+      s.height = `${r.height}px`;
+      s.clipPath = clip;
+    }
+  }
+  for (const [entry, key] of placed) if (key) entry.bar.update();
 }
 const yttGlassSchedule = () => {
   if (!yttGlass.frame) yttGlass.frame = requestAnimationFrame(yttGlassPlace);
@@ -153,18 +169,29 @@ function yttGlassAuto(root) {
   yttGlass.roots.add(root);
   if (yttGlass.layer) yttGlassLayer();
   let timer = 0;
+  const added = new Set(); // elements added since the last scan
   const scan = () => {
     timer = 0;
-    if (root.isConnected) yttGlassScan(root);
+    // Only what was added: every element is checked once anyway, so going
+    // through the whole tree again (thousands of nodes in the popup) finds
+    // nothing new.
+    const roots = [...added].filter((n) => n.isConnected && root.contains(n));
+    added.clear();
+    roots.forEach((n) => yttGlassScan(n));
     yttGlassSchedule();
   };
-  scan();
+  if (root.isConnected) yttGlassScan(root);
+  yttGlassSchedule();
   // New content arrives all the time (the history list ticks every second):
-  // look at it at most every half second; each element is checked once.
+  // look at it at most every half second. A class or style change only
+  // moves the overlays; new elements are also scanned for scrollers.
   new MutationObserver((muts) => {
     // Our own overlays move every frame while scrolling; they aren't news.
     if (muts.every((m) => yttGlass.layer?.contains(m.target))) return;
-    if (!timer) timer = setTimeout(scan, 500);
+    for (const m of muts) {
+      for (const n of m.addedNodes) if (n.nodeType === 1 && !yttGlass.layer?.contains(n)) added.add(n);
+    }
+    if (added.size && !timer) timer = setTimeout(scan, 500);
     yttGlassSchedule();
   }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
 

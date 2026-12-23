@@ -282,7 +282,6 @@ function saveSettingsInStorage() {
         safeStorageSet({
             ytt_shorts_settings: shortsBlockerSettings,
             ytt_dislike_settings: dislikeCountSettings,
-            ytt_smart_fullscreen_settings: smartFullscreenSettings,
             ytt_keybind_settings: keybindSettings,
             ytt_opacity_settings: opacitySettings
         });

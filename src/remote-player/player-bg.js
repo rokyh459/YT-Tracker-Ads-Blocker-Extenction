@@ -355,6 +355,7 @@ chrome.runtime.onConnect.addListener((port) => {
         bgStatusAt = Date.now();
         pipOn = !!msg.status.pip;
         savePosition(msg.status);
+        breakBeat(msg.status); // break reminder (break-reminder/reminder-bg.js)
         if (msg.status.ended) onEnded(msg.status.videoId);
         // Played again from the start: it can end again.
         else if (endedFor === msg.status.videoId && msg.status.currentTime < msg.status.duration - 2) endedFor = null;
@@ -383,6 +384,7 @@ chrome.runtime.onConnect.addListener((port) => {
     popupPage = port;
     mirrorId = null;
     showCurrentInPopup();
+    breakToPopup(); // a break that's up shows in the popup too
     requestStream(port);
     port.onMessage.addListener((msg) => viewerMessage(port, msg));
     port.onDisconnect.addListener(() => {

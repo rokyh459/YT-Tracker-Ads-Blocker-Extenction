@@ -29,7 +29,6 @@ let retentionSettings = {
 };
 let dislikeCountSettings = { enabled: true };
 let opacitySettings = { enabled: false, value: 0.5 };
-let smartFullscreenSettings = { enabled: true };
 let hideSuggestionsSettings = { enabled: false };
 let focusModeSettings = { enabled: false };
 let adBlockSettings = { enabled: true };
@@ -74,18 +73,12 @@ const loadPromise = new Promise((resolve) => {
       "ytt_retention_settings",
       "ytt_dislike_settings",
       "ytt_opacity_settings",
-      "ytt_smart_fullscreen_settings",
       "ytt_suggestions_settings",
       "ytt_focus_settings",
       "ytt_keybind_settings",
       "ytt_adblock_settings",
     ],
     (data) => {
-      if (data.ytt_smart_fullscreen_settings)
-        smartFullscreenSettings = {
-          ...smartFullscreenSettings,
-          ...data.ytt_smart_fullscreen_settings,
-        };
       if (data.ytt_keybind_settings)
         keybindSettings = { ...keybindSettings, ...data.ytt_keybind_settings };
 
@@ -111,8 +104,9 @@ const loadPromise = new Promise((resolve) => {
         if (changes.ytt_break_settings)
           breakSettings = changes.ytt_break_settings.newValue;
         if (changes.ytt_backup_settings) {
+          const before = backupSettings;
           backupSettings = changes.ytt_backup_settings.newValue;
-          scheduleAlarms();
+          if (backupScheduleChanged(before, backupSettings)) scheduleAlarms();
         }
         if (changes.ytt_retention_settings)
           retentionSettings = changes.ytt_retention_settings.newValue;
@@ -120,8 +114,6 @@ const loadPromise = new Promise((resolve) => {
           dislikeCountSettings = changes.ytt_dislike_settings.newValue;
         if (changes.ytt_opacity_settings)
           opacitySettings = changes.ytt_opacity_settings.newValue;
-        if (changes.ytt_smart_fullscreen_settings)
-          smartFullscreenSettings = changes.ytt_smart_fullscreen_settings.newValue;
         if (changes.ytt_keybind_settings)
           keybindSettings = changes.ytt_keybind_settings.newValue;
         if (changes.ytt_suggestions_settings)
@@ -165,7 +157,11 @@ const loadPromise = new Promise((resolve) => {
           ...data.ytt_opacity_settings,
         };
 
-      scheduleAlarms();
+      // This runs each time the worker wakes: restarting the alarm here would
+      // keep putting the next backup off.
+      chrome.alarms.get("ytt_periodic_backup", (alarm) => {
+        if (!alarm || !backupSettings.enabled) scheduleAlarms();
+      });
       console.log("Background: State loaded and cleaned.");
       resolve();
     },
@@ -372,7 +368,10 @@ runtime.onMessage.addListener((request, sender, sendResponse) => {
             });
         } else if (request.action === "TEST_BACKUP_REMINDER") {
           broadcastBackupReminder();
+          notifyBackupReminder();
           safeResponse({ success: true });
+        } else if (request.action.startsWith("REMINDER_")) {
+          safeResponse(handleReminderMessage(request, sender));
         } else {
           // Fallback for unknown actions
           safeResponse({ error: "Unknown action: " + request.action });
@@ -575,8 +574,10 @@ function handleWatchTimeReport(data) {
     lastGlobalActiveUpdateTime = now;
   }
 
-  // Live broadcast to all tabs for instant UI updates
-  broadcastHistoryToTabs();
+  // Live broadcast to all tabs for instant UI updates: only today changed,
+  // so only today is sent (the whole history, every second, cost every tab
+  // and the popup megabytes to copy and rebuild).
+  broadcastHistoryToTabs(currentDay);
 
   // Throttled storage write to prevent performance bottlenecks
   throttledSaveHistory();
@@ -584,13 +585,18 @@ function handleWatchTimeReport(data) {
 
 /**
  * Sends the current history to all open YouTube tabs for instant UI syncing.
+ * With `day`, only that day's entry (the rest hasn't changed); without, all
+ * of it (after a delete, an import or a sync).
  */
-function broadcastHistoryToTabs() {
+function broadcastHistoryToTabs(day) {
+  const message = day
+    ? { action: "HISTORY_UPDATE", day, dayData: allHistory[day] }
+    : { action: "HISTORY_UPDATE", allHistory };
   // The popup isn't a tab: while it's open (its player port is connected),
   // send it the same live update, or its timers only move when history is
   // saved (every 5s at most).
   if (typeof popupPage !== "undefined" && popupPage) {
-    runtime.sendMessage({ action: "HISTORY_UPDATE", allHistory }).catch(() => {});
+    runtime.sendMessage(message).catch(() => {});
   }
   tabs.query({ url: "*://*.youtube.com/*" }, (allTabs) => {
     allTabs.forEach((tab) => {
@@ -600,10 +606,7 @@ function broadcastHistoryToTabs() {
       try {
         chrome.tabs.sendMessage(
           tab.id,
-          {
-            action: "HISTORY_UPDATE",
-            allHistory: allHistory,
-          },
+          message,
           () => {
             // Ignore errors (tab might be closed or not loaded yet)
             if (chrome.runtime.lastError) {
@@ -640,11 +643,18 @@ function throttledSaveHistory() {
   }
 }
 
+// The failsafe copy goes to every YouTube tab, which writes all of it to its
+// localStorage on the page's own thread: every 5 minutes, not every save.
+const FAILSAFE_EVERY_MS = 5 * 60 * 1000;
+let lastFailsafeAt = 0;
+
 function saveHistoryNow() {
   lastStorageWriteTime = Date.now();
   storage.local.set({ ytt_history: allHistory });
-  
-  // Periodic failsafe sync (e.g., every 5 mins of activity)
+
+  if (lastStorageWriteTime - lastFailsafeAt < FAILSAFE_EVERY_MS) return;
+  lastFailsafeAt = lastStorageWriteTime;
+  // Periodic failsafe sync (every 5 mins of activity)
   // We construct a backup-like object but specifically for "live" recovery
   const liveBackup = {
       allHistory,
@@ -654,7 +664,6 @@ function saveHistoryNow() {
       retentionSettings,
       dislikeCountSettings,
       opacitySettings,
-      smartFullscreenSettings,
       hideSuggestionsSettings,
       focusModeSettings,
       adBlockSettings,
@@ -677,9 +686,10 @@ function handleSettingsUpdate(data) {
     dislikeCountSettings = data.settings;
     storage.local.set({ ytt_dislike_settings: dislikeCountSettings });
   } else if (data.type === "backup") {
+    const before = backupSettings;
     backupSettings = data.settings;
     storage.local.set({ ytt_backup_settings: backupSettings });
-    scheduleAlarms();
+    if (backupScheduleChanged(before, backupSettings)) scheduleAlarms();
   } else if (data.type === "retention") {
     retentionSettings = data.settings;
     storage.local.set({ ytt_retention_settings: retentionSettings });
@@ -797,7 +807,6 @@ async function createBackup() {
         "ytt_retention_settings",
         "ytt_dislike_settings",
         "ytt_opacity_settings",
-        "ytt_smart_fullscreen_settings",
         "ytt_suggestions_settings",
         "ytt_focus_settings",
         "ytt_keybind_settings",
@@ -820,8 +829,6 @@ async function createBackup() {
     dislikeCountSettings:
       storageData.ytt_dislike_settings || dislikeCountSettings,
     opacitySettings: storageData.ytt_opacity_settings || opacitySettings,
-    smartFullscreenSettings:
-      storageData.ytt_smart_fullscreen_settings || smartFullscreenSettings,
     hideSuggestionsSettings:
       storageData.ytt_suggestions_settings || hideSuggestionsSettings,
     focusModeSettings: storageData.ytt_focus_settings || focusModeSettings,
@@ -832,6 +839,9 @@ async function createBackup() {
     // Which part of allHistory came from other devices through GitHub sync,
     // so a restore can tell this device's own time from theirs.
     syncRemote: await githubSyncRemoteForBackup(),
+    // How often GitHub sync runs (the rest of its settings stay out: the
+    // token, and which repo and browser name are this browser's own).
+    syncInterval: await ghIntervalSetting(),
     // Where the toggle button sits and how wide the sheet is.
     uiLayout: {
       ytt_toggle_pos: storageData.ytt_toggle_pos || null,
@@ -904,8 +914,6 @@ async function handleImportBackup(data) {
       data.ytt_dislike_settings || { enabled: true };
     opacitySettings = data.opacitySettings ||
       data.ytt_opacity_settings || { enabled: false, value: 0.5 };
-    smartFullscreenSettings = data.smartFullscreenSettings ||
-      data.ytt_smart_fullscreen_settings || { enabled: true };
     hideSuggestionsSettings = data.hideSuggestionsSettings ||
       data.ytt_suggestions_settings || { enabled: false };
     focusModeSettings = data.focusModeSettings ||
@@ -936,7 +944,6 @@ async function handleImportBackup(data) {
       ytt_retention_settings: retentionSettings,
       ytt_dislike_settings: dislikeCountSettings,
       ytt_opacity_settings: opacitySettings,
-      ytt_smart_fullscreen_settings: smartFullscreenSettings,
       ytt_suggestions_settings: hideSuggestionsSettings,
       ytt_focus_settings: focusModeSettings,
       ytt_adblock_settings: adBlockSettings,
@@ -953,6 +960,7 @@ async function handleImportBackup(data) {
 
     await restorePlaylistsFromBackup(data);
     await githubSyncAfterImport(data.syncRemote);
+    if (data.syncInterval) await ghApplyInterval(data.syncInterval);
     if (data.uiLayout) {
       const layout = {};
       for (const key of ["ytt_toggle_pos", "ytt_sidebar_width"]) {
@@ -976,7 +984,6 @@ async function handleImportBackup(data) {
         ytt_retention_settings: retentionSettings,
         ytt_dislike_settings: dislikeCountSettings,
         ytt_opacity_settings: opacitySettings,
-        ytt_smart_fullscreen_settings: smartFullscreenSettings,
         ytt_suggestions_settings: hideSuggestionsSettings,
         ytt_focus_settings: focusModeSettings,
         ytt_adblock_settings: adBlockSettings,
@@ -988,6 +995,13 @@ async function handleImportBackup(data) {
     console.error("YTT: Import backup failed:", err);
     throw err;
   }
+}
+
+// Showing a backup reminder saves its time with these settings: only a change
+// to the backups' own schedule restarts their alarm (restarting it each time
+// would keep putting the next backup off).
+function backupScheduleChanged(before, after) {
+  return ["enabled", "intervalValue", "intervalUnit"].some((k) => (before || {})[k] !== (after || {})[k]);
 }
 
 function scheduleAlarms() {
@@ -1070,24 +1084,75 @@ function broadcastFailsafeSync(data) {
   });
 }
 
-// Track YouTube tabs for "on close" backup
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (tab.url && tab.url.includes("youtube.com")) {
-    youtubeTabs.add(tabId);
-  } else {
-    youtubeTabs.delete(tabId);
+// ─── Backup when YouTube or the browser closes ───
+// Closing the last YouTube tab, or the last window, saves the history, makes a
+// backup and syncs with GitHub. Chrome quits about 0.2s after its last window
+// closes, too soon for the upload; the "background" permission keeps it
+// running so this can finish.
+
+// The open YouTube tabs are kept in session storage too: closing a tab can be
+// what wakes this script up, and by then the tab can't be looked up.
+const YOUTUBE_TABS_KEY = "ytt_youtube_tabs";
+const youtubeTabsReady = Promise.all([
+  chrome.storage.session.get(YOUTUBE_TABS_KEY),
+  chrome.tabs.query({ url: "*://*.youtube.com/*" }),
+]).then(([saved, open]) => {
+  for (const id of saved[YOUTUBE_TABS_KEY] || []) youtubeTabs.add(id);
+  for (const tab of open) youtubeTabs.add(tab.id);
+  return saveYoutubeTabs();
+});
+function saveYoutubeTabs() {
+  return chrome.storage.session.set({ [YOUTUBE_TABS_KEY]: [...youtubeTabs] });
+}
+
+let closeBackup = null;
+// The last tab and the last window closing together make one backup.
+function backupOnClose() {
+  if (!closeBackup) {
+    closeBackup = (async () => {
+      await loadPromise;
+      saveHistoryNow();
+      if (!backupSettings.backupOnClose) return;
+      await createBackup();
+      await autoGithubSync();
+    })()
+      .catch((e) => console.warn("YTT: Backup on close failed:", e))
+      .finally(() => { closeBackup = null; });
   }
+  return closeBackup;
+}
+
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  await youtubeTabsReady;
+  const isYoutube = !!tab.url && tab.url.includes("youtube.com");
+  if (isYoutube === youtubeTabs.has(tabId)) return;
+  if (isYoutube) youtubeTabs.add(tabId);
+  else youtubeTabs.delete(tabId);
+  saveYoutubeTabs();
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => {
-  if (youtubeTabs.has(tabId)) {
-    youtubeTabs.delete(tabId);
-    // If no more YouTube tabs are open, trigger backup
-    if (youtubeTabs.size === 0 && backupSettings.backupOnClose) {
-      createBackup();
-    }
-  }
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  await youtubeTabsReady;
+  if (!youtubeTabs.delete(tabId)) return;
+  saveYoutubeTabs();
+  if (youtubeTabs.size === 0) backupOnClose();
 });
+
+// Chrome now outlives its last window, so closing it has to stop the
+// background player, and opening one again has to sync as a start does.
+const NO_WINDOWS_KEY = "ytt_no_windows";
+chrome.windows.onRemoved.addListener(async () => {
+  if ((await chrome.windows.getAll()).length) return;
+  await chrome.storage.session.set({ [NO_WINDOWS_KEY]: true });
+  playerStop();
+  backupOnClose();
+});
+chrome.windows.onCreated.addListener(async () => {
+  if (!(await chrome.storage.session.get(NO_WINDOWS_KEY))[NO_WINDOWS_KEY]) return;
+  await chrome.storage.session.remove(NO_WINDOWS_KEY);
+  autoGithubSync();
+});
+
 // === Command Shortcuts Handler ===
 chrome.commands.onCommand.addListener((command) => {
   if (command === "toggle-pip") {

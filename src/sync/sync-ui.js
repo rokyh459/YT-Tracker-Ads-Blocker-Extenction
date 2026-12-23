@@ -64,7 +64,7 @@ function githubSyncSectionHTML() {
         <div class="settings-item vertical">
           ${info(ghIcons.repo, "Repository", "A private repo that holds the sync file", "gh-repo-desc")}
           <div class="gh-fields">
-            ${field("Owner / name", "gh-repo", "your-name/youtube-data", true)}
+            ${field("Owner / name", "gh-repo", "your-name/watch-console-data", true)}
             ${field("Branch", "gh-branch", "main")}
             ${field("File", "gh-path", "ytt-sync.json")}
           </div>
@@ -81,7 +81,7 @@ function githubSyncSectionHTML() {
         </div>
 
         <div class="settings-item vertical">
-          ${info(ghIcons.clock, "Sync Every", "Also syncs when the browser starts")}
+          ${info(ghIcons.clock, "Sync Every", "Also syncs when the browser starts and when YouTube or the browser closes")}
           <div class="settings-input-group side-by-side">
             <div class="interval-input-wrapper">
               <button class="interval-btn minus" id="gh-interval-minus">−</button>
@@ -255,13 +255,17 @@ function bindGithubSyncUI() {
   };
 
   let wasSignedIn = null;
+  let shownRepo = null;
   async function refresh() {
     if (!$("gh-sync-section")) return stopPoll();
     const r = await ghSend({ action: "GITHUB_GET_SETTINGS" });
     if (!r.success) return renderStatus({ lastError: r.error });
     // Fill the form once, and again when signing in fills the repo.
     if (wasSignedIn === null || wasSignedIn !== r.settings.signedIn) fill(r);
+    // The repo can change underneath the form: a sync follows a rename on GitHub.
+    else if (r.settings.repo !== shownRepo && document.activeElement !== $("gh-repo")) $("gh-repo").value = r.settings.repo || "";
     wasSignedIn = r.settings.signedIn;
+    shownRepo = r.settings.repo;
     device.update(r.settings, r.status?.deviceList);
     renderAccount(r);
     renderStatus(r.status);

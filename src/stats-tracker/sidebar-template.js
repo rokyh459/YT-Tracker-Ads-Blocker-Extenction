@@ -29,7 +29,7 @@ function getSidebarHTML() {
                     <button id="view-back-btn" class="icon-back-btn" title="Go Back">
                         ${icons.prev}
                     </button>
-                    <h2 id="view-title-text">Stillwatch</h2>
+                    <h2 id="view-title-text">Watch Console</h2>
                 </div>
                 <div class="header-actions">
                     <button id="nav-history" title="Watch History${keybindHint("navHistory")}" class="active">${icons.history}</button>
@@ -336,20 +336,6 @@ function getSidebarHTML() {
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
-                        <div class="settings-item">
-                            <div class="settings-item-info">
-                                <div class="label-with-icon">
-                                    <span class="item-icon">${icons.expand || ""}</span>
-                                    <span class="settings-item-label">Floating Video</span>
-                                    ${shortcutBadge("toggleFloating")}
-                                </div>
-                                <span class="settings-item-desc">Enable a floating, resizable player window (Control bar button)</span>
-                            </div>
-                            <label class="toggle-switch">
-                                <input type="checkbox" id="smart-fullscreen-toggle" ${smartFullscreenSettings.enabled ? "checked" : ""}>
-                                <span class="toggle-slider"></span>
-                            </label>
-                        </div>
                         <div class="settings-item opacity-toggle-item">
                             <div class="settings-item-info">
                                 <div class="label-with-icon">
@@ -579,7 +565,7 @@ function getSidebarHTML() {
                                     <span class="item-icon">${icons.history}</span>
                                     <span class="settings-item-label">Backup on YouTube Close</span>
                                 </div>
-                                <span class="settings-item-desc">Trigger backup when you finish your session</span>
+                                <span class="settings-item-desc">Backs up, and syncs with GitHub if it's on, when YouTube or the browser closes</span>
                             </div>
                             <label class="toggle-switch">
                                 <input type="checkbox" id="backup-on-close-toggle" ${backupSettings.backupOnClose ? "checked" : ""}>

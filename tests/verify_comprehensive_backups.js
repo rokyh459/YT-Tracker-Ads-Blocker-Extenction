@@ -114,7 +114,6 @@ function loadBackground(ctx) {
     code = code.replace(/let\s+retentionSettings/g, 'var retentionSettings');
     code = code.replace(/let\s+dislikeCountSettings/g, 'var dislikeCountSettings');
     code = code.replace(/let\s+opacitySettings/g, 'var opacitySettings');
-    code = code.replace(/let\s+smartFullscreenSettings/g, 'var smartFullscreenSettings');
     code = code.replace(/let\s+keybindSettings/g, 'var keybindSettings');
     
     try {
@@ -161,7 +160,6 @@ async function testBackupIntegrity() {
     // Setup custom state
     ctx.keybindSettings.toggleSidebar = 'Alt+K';
     ctx.opacitySettings = { enabled: true, value: 0.1 };
-    ctx.smartFullscreenSettings = { enabled: false };
 
     // Trigger backup creation
     await ctx.createBackup();
@@ -172,8 +170,7 @@ async function testBackupIntegrity() {
     assert('Backup has correct custom hotkey', backupCall.keybindSettings.toggleSidebar === 'Alt+K');
     assert('Backup contains opacitySettings', !!backupCall.opacitySettings);
     assert('Backup has correct opacity value', backupCall.opacitySettings.value === 0.1);
-    assert('Backup contains smartFullscreenSettings', !!backupCall.smartFullscreenSettings);
-    assert('Backup preserves disabled state', backupCall.smartFullscreenSettings.enabled === false);
+    assert('Backup leaves out the removed Floating Video setting', !('smartFullscreenSettings' in backupCall));
 }
 
 // ============================================================
@@ -188,7 +185,8 @@ async function testImportRestore() {
         ytt_history: { '2026-04-19': { watchTime: 100 } },
         ytt_keybind_settings: { toggleSidebar: 'Alt+X' },
         ytt_opacity_settings: { enabled: true, value: 0.99 },
-        ytt_smart_fullscreen_settings: { enabled: true }
+        // From a backup taken before the Floating Video setting went away
+        ytt_smart_fullscreen_settings: { enabled: false }
     };
 
     const response = await ctx.handleImportBackup(mockImportData);

@@ -2,7 +2,7 @@
 
 <img src="icons/icon.svg" width="96" alt="">
 
-# Stillwatch
+# Watch Console
 
 **YouTube, without the noise.**
 
@@ -58,11 +58,11 @@ A Chrome extension that removes ads and Shorts, plays in the background with You
 <p align="center">Nothing to build: <code>release/</code> is the finished extension.</p>
 
 > [!NOTE]
-> In <code>chrome://extensions</code> turn on Developer mode, click Load unpacked and pick the <code>release/</code> folder; it works in Chrome, Edge, Brave and Vivaldi. Coming from YouTube Time Tracker? Same extension, new name: everything carries over.
+> In <code>chrome://extensions</code> turn on Developer mode, click Load unpacked and pick the <code>release/</code> folder; it works in Chrome, Edge, Brave and Vivaldi. Coming from YouTube Time Tracker or Stillwatch? Same extension, new name: everything carries over.
 
 ```sh
-git clone https://github.com/sami999khan999/youtube-time-tracker.git
-# then Load unpacked: youtube-time-tracker/release
+git clone https://github.com/sami999khan999/watch-console.git
+# then Load unpacked: watch-console/release
 # sync: Backup & Restore, GitHub Sync, sign in, pick a private repo
 ```
 
@@ -90,7 +90,7 @@ src/sync/            GitHub sync (your own GitHub App: docs/own-github-app.md)
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
 
-<h3 align="center">Stillwatch</h3>
-<p align="center"><a href="#stillwatch">Back to top</a> &nbsp;·&nbsp; <a href="docs/own-github-app.md">Your own GitHub App</a></p>
+<h3 align="center">Watch Console</h3>
+<p align="center"><a href="#watch-console">Back to top</a> &nbsp;·&nbsp; <a href="docs/own-github-app.md">Your own GitHub App</a></p>
 <p align="center"><sub>An independent project, not affiliated with or endorsed by YouTube or Google.</sub></p>
 <p align="center"><sub>Made by <a href="https://github.com/sami999khan999">sami999khan999</a></sub></p>

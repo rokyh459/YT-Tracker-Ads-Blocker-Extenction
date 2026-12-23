@@ -206,6 +206,7 @@
 
         const closeReminder = () => {
             container.classList.add('closing');
+            chrome.runtime.sendMessage({ action: "REMINDER_CLEAR", kind: "backup" }, () => void chrome.runtime.lastError);
             
             // Interaction Reset: Ensure the timer starts fresh from dismissal/download
             backupSettings.lastReminderTime = Date.now();
@@ -277,6 +278,8 @@
             // Only show if not already showing
             if (!document.getElementById('ytt-backup-reminder')) {
                 createReminderUI();
+                // And as a system notification, for when this tab isn't in view.
+                chrome.runtime.sendMessage({ action: "REMINDER_NOTIFY", kind: "backup" }, () => void chrome.runtime.lastError);
                 // Update lastReminderTime immediately so other tabs don't fire
                 backupSettings.lastReminderTime = now;
                 saveBackupSettings();

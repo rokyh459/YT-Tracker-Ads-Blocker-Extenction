@@ -35,8 +35,12 @@ function attach(panes) {
     pane.setAttribute("data-glass-scroll", "hidden");
     const bar = createGlassScroll(pane, { axis: "y", container: host });
     // Content changes size without scrolling (lists render, views switch).
-    new ResizeObserver(() => bar.update()).observe(pane);
-    new MutationObserver(() => bar.update()).observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+    // Once per frame at most: update() measures the pane, and the player
+    // changes something under it every second.
+    let frame = 0;
+    const update = () => (frame ||= requestAnimationFrame(() => { frame = 0; bar.update(); }));
+    new ResizeObserver(update).observe(pane);
+    new MutationObserver(update).observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
   }
 }
 

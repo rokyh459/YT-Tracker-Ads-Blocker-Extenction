@@ -2,7 +2,8 @@
 // The Subscriptions header button lists the channels you subscribe to on
 // YouTube (read from youtube.com/feed/channels with your sign-in). Opening a
 // channel shows its latest videos, loading more as you scroll, and a search
-// box that searches inside that channel. Any video plays in the Player.
+// box that searches inside that channel. Any video plays in the Player. The
+// channel under the Player's video opens the same page.
 
 (() => {
   const { ICONS, el, $, messageRow, emptyState, registerView, showView, makeFeed, saver, restoreFeed } = window.pp;
@@ -38,7 +39,7 @@
     info.append(name, el("span", "video-channel", [c.handle, c.subs].filter(Boolean).join(" · ")));
     li.append(info);
     li.title = "Open channel";
-    li.addEventListener("click", () => openChannel(c));
+    li.addEventListener("click", () => openChannel({ ...c, subscribed: true }));
     return li;
   }
 
@@ -109,6 +110,27 @@
     }
   }
 
+  // Subscribed or unsubscribed, here or in the Player: keep the list, the
+  // open channel and the Player's button in step.
+  function subscriptionChanged(c, on) {
+    if (channels) {
+      channels = channels.filter((x) => x.id !== c.id);
+      if (on) {
+        const { id, name, avatar = "", handle = "", subs = "" } = c;
+        channels.push({ id, name, avatar, handle, subs });
+        channels.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      }
+      chrome.storage.session.set({ [SUBS_KEY]: channels }).catch(() => {});
+      renderChannels();
+    } else chrome.storage.session.remove(SUBS_KEY).catch(() => {});
+    if (channel?.id === c.id) {
+      channel.subscribed = on;
+      paintSub();
+    }
+    document.dispatchEvent(new CustomEvent("pp-subscription", { detail: { channel: c, on } }));
+  }
+  window.pp.subscriptionChanged = subscriptionChanged;
+
   // ─── One channel ───
   const videos = makeFeed({
     listId: "pp-ch-videos",
@@ -120,8 +142,68 @@
     hideChannel: true,
     onBusy: (busy) => $("pp-ch-search-btn").classList.toggle("spinning", busy),
     onChange: saver(VIDEOS_KEY),
+    // The page's own header fills in what the list or the Player didn't know.
+    onPage(data, cfg) {
+      const got = ytData.readChannel(data);
+      if (!channel || got.id !== channel.id) return;
+      if (!cfg.loggedIn) got.subscribed = null;
+      if (channel.avatar) got.avatar = ""; // already showing: don't load it again
+      for (const [k, v] of Object.entries(got)) if (v !== "" && v !== null) channel[k] = v;
+      if (window.pp.isActive("channel")) paintChannel();
+    },
   });
   const base = (c) => `https://www.youtube.com/channel/${encodeURIComponent(c.id)}`;
+
+  function paintChannel() {
+    $("pp-ch-face").replaceChildren(avatarImg(channel, "pp-ch-face"));
+    $("pp-ch-name").textContent = $("view-title-text").textContent = channel.name || "Channel";
+    $("pp-ch-meta").textContent = [channel.handle, channel.subs, channel.videos].filter(Boolean).join(" · ");
+    $("pp-ch-about").textContent = channel.description || "";
+    $("pp-ch-search").placeholder = `Search ${channel.name}`;
+    paintSub();
+  }
+
+  // Subscribe; unsubscribing asks once more, as in the Player. Hidden while
+  // it isn't known whether you're subscribed (or you're signed out).
+  let unsubArmed = 0;
+  function disarm() {
+    clearTimeout(unsubArmed);
+    unsubArmed = 0;
+  }
+  function paintSub() {
+    const b = $("pp-ch-sub");
+    const on = !!channel?.subscribed;
+    b.classList.toggle("hidden", typeof channel?.subscribed !== "boolean");
+    b.classList.toggle("on", on);
+    b.classList.toggle("armed", !!unsubArmed);
+    b.textContent = unsubArmed ? "Unsubscribe?" : on ? "Subscribed" : "Subscribe";
+  }
+  let subBusy = false;
+  async function subscribeClick() {
+    const c = channel;
+    const cfg = videos.state?.cfg;
+    if (!c || !cfg || subBusy) return;
+    if (c.subscribed && !unsubArmed) {
+      unsubArmed = setTimeout(() => ((unsubArmed = 0), paintSub()), 3000);
+      return paintSub();
+    }
+    disarm();
+    const want = !c.subscribed;
+    c.subscribed = want;
+    subBusy = true;
+    paintSub();
+    try {
+      await ytData.api(cfg, want ? "subscription/subscribe" : "subscription/unsubscribe", { channelIds: [c.id] });
+      subscriptionChanged(c, want);
+      window.pp.toast(want ? "Subscribed" : "Unsubscribed", c.name, want ? ICONS.check : ICONS.close);
+    } catch (e) {
+      c.subscribed = !want;
+      paintSub();
+      window.pp.toast("Couldn't do that", e.message, ICONS.close);
+    } finally {
+      subBusy = false;
+    }
+  }
 
   function showLatest() {
     $("pp-ch-search").value = "";
@@ -136,10 +218,15 @@
 
   function openChannel(c) {
     const fresh = channel?.id !== c.id;
-    channel = c;
+    if (fresh) {
+      disarm();
+      channel = { ...c };
+      $("pp-ch-about").classList.remove("open");
+    } else if (typeof c.subscribed === "boolean") channel.subscribed = c.subscribed;
     showView("channel", { fresh });
     if (fresh) showLatest();
   }
+  window.pp.openChannel = openChannel;
 
   registerView({
     name: "subs",
@@ -170,8 +257,19 @@
     name: "channel",
     under: "subs",
     get title() { return channel?.name || "Channel"; },
-    backTitle: "All subscriptions",
+    backToLast: true, // the Player or Subscriptions, whichever it opened from
     html: `
+      <div class="pp-ch-top">
+        <div class="pp-ch">
+          <span id="pp-ch-face"></span>
+          <div class="pp-ch-text">
+            <span id="pp-ch-name" class="pp-ch-title"></span>
+            <span id="pp-ch-meta" class="pp-ch-subs"></span>
+          </div>
+          <button type="button" id="pp-ch-sub" class="pp-sub hidden">Subscribe</button>
+        </div>
+        <p id="pp-ch-about" class="pp-ch-about" title="Show more or less"></p>
+      </div>
       <div class="ytt-search-row">
         <form id="pp-ch-form" class="list-search-bar">
           <span class="list-search-icon">${ICONS.search}</span>
@@ -182,7 +280,7 @@
       </div>
       <div id="pp-ch-chips" class="pp-fchips hidden"></div>
       <div class="pp-view-head">
-        <h3 class="pp-view-title"><span id="pp-ch-list-title" class="pp-view-name">Latest videos</span><span id="pp-ch-subs" class="header-period-tag"></span></h3>
+        <h3 class="pp-view-title"><span id="pp-ch-list-title" class="pp-view-name">Latest videos</span></h3>
         <div class="pp-tools">
           <button type="button" id="pp-ch-search-btn" class="delete-video-btn popup-refresh" title="Refresh">${ICONS.refresh}</button>
         </div>
@@ -190,9 +288,7 @@
       <ul id="pp-ch-videos" class="popup-list ytt-cardable"></ul>`,
     onShow() {
       if (!channel) return;
-      $("pp-ch-subs").textContent = (channel.subs || "").replace(/\s*subscribers?/i, " subs");
-      $("pp-ch-subs").classList.toggle("hidden", !channel.subs);
-      $("pp-ch-search").placeholder = `Search ${channel.name}`;
+      paintChannel();
       if (videos.state) return;
       restoreFeed(
         VIDEOS_KEY,
@@ -204,6 +300,8 @@
     },
     bind() {
       window.pp.dragScroll($("pp-ch-chips"));
+      $("pp-ch-sub").addEventListener("click", subscribeClick);
+      $("pp-ch-about").addEventListener("click", () => $("pp-ch-about").classList.toggle("open"));
       $("pp-ch-form").addEventListener("submit", (e) => {
         e.preventDefault();
         const q = $("pp-ch-search").value.trim();

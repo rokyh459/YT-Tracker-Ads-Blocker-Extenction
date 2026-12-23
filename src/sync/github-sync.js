@@ -18,13 +18,17 @@
 // (playlists-bg.js), which are in the same bundle.
 
 // "Sign in with GitHub" uses a GitHub App (Device Flow enabled, Repository
-// permission Contents: Read and write, installed on the sync repo only).
+// permissions Contents: Read and write and Administration: Read and write, the
+// second only so it can make the sync repo when it isn't there yet).
 // Only its public Client ID is needed; there is no secret.
 const GH_APP = {
   clientId: "Iv23liiWyEgFeI5OMArf",
   slug: "ytt-sync", // github.com/apps/<slug>
 };
 const ghInstallUrl = () => (GH_APP.slug ? `https://github.com/apps/${GH_APP.slug}/installations/new` : "");
+
+// The repo sync uses when none is set: <your login>/watch-console-data.
+const GH_DEFAULT_REPO = "watch-console-data";
 
 const GH_SETTINGS_KEY = "ytt_github_sync_settings";
 const GH_STATUS_KEY = "ytt_github_sync_status";
@@ -52,7 +56,6 @@ const GH_SHARED_KEYS = [
   "ytt_retention_settings",
   "ytt_dislike_settings",
   "ytt_opacity_settings",
-  "ytt_smart_fullscreen_settings",
   "ytt_suggestions_settings",
   "ytt_focus_settings",
   "ytt_keybind_settings",
@@ -62,6 +65,28 @@ const GH_SHARED_KEYS = [
   "ytt_player_volume",
   "ytt_player_autoplay",
 ];
+
+// How often sync runs is shared too, though it's kept with this browser's
+// sync settings (beside the token): it travels as this extra entry.
+const GH_INTERVAL_KEY = "ytt_sync_interval";
+const GH_UNITS_OK = ["minutes", "hours", "days"];
+
+async function ghIntervalSetting() {
+  const cfg = await ghSettings();
+  return { intervalValue: cfg.intervalValue, intervalUnit: cfg.intervalUnit };
+}
+
+// Takes an interval from another browser or a backup; anything malformed is
+// left out. Returns whether it changed anything.
+async function ghApplyInterval(v) {
+  const value = Math.round(Number(v?.intervalValue));
+  if (!(value >= 1) || !GH_UNITS_OK.includes(v?.intervalUnit)) return false;
+  const cfg = await ghSettings();
+  if (cfg.intervalValue === value && cfg.intervalUnit === v.intervalUnit) return false;
+  await chrome.storage.local.set({ [GH_SETTINGS_KEY]: { ...cfg, intervalValue: value, intervalUnit: v.intervalUnit } });
+  await scheduleGithubSync();
+  return true;
+}
 
 let syncState = { remote: {}, deleted: { videos: {}, clearedAt: 0 }, settingsBase: {}, knownPlaylists: null };
 const syncStateReady = chrome.storage.local.get("ytt_sync_state").then((d) => {
@@ -92,7 +117,8 @@ async function setGhStatus(patch) {
 // ─── GitHub REST ───
 
 function ghCheckConfig(cfg) {
-  const repo = String(cfg.repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+  const login = cfg.auth?.login || "";
+  const repo = String(cfg.repo || (login ? `${login}/${GH_DEFAULT_REPO}` : "")).trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Set the repo as owner/name");
   if (!cfg.token) throw new Error("Sign in with GitHub first");
   const path = String(cfg.path || GH_DEFAULTS.path).trim().replace(/^\/+/, "") || GH_DEFAULTS.path;
@@ -146,14 +172,52 @@ function base64ToUtf8(b64) {
   return new TextDecoder().decode(bytes);
 }
 
+// The sync repo's details. When it isn't there and it would sit in the signed-in
+// account, it's made, private and empty.
+async function ghGetRepo(cfg) {
+  const res = await ghFetch(cfg, "GET", `/repos/${cfg.repo}`);
+  if (res.ok) {
+    const repo = await res.json();
+    // Renamed or moved on GitHub (it answers the old name with the new one):
+    // carry on with, and keep, the new name.
+    if (repo.full_name && repo.full_name.toLowerCase() !== cfg.repo.toLowerCase()) {
+      cfg.repo = repo.full_name;
+      const saved = await ghSettings();
+      await chrome.storage.local.set({ [GH_SETTINGS_KEY]: { ...saved, repo: repo.full_name } });
+    }
+    return repo;
+  }
+  if (res.status !== 404) throw await ghFail(res, "read the repo");
+  const [owner, name] = cfg.repo.split("/");
+  const login = cfg.auth?.login || "";
+  if (!login || owner.toLowerCase() !== login.toLowerCase()) throw await ghFail(res, "read the repo");
+
+  const made = await ghFetch(cfg, "POST", "/user/repos", {
+    name,
+    private: true,
+    description: "Watch Console sync data",
+    auto_init: false,
+  });
+  if (made.ok) return made.json();
+  // 422: it's there already, the app just can't see it.
+  if (made.status === 422) throw await ghFail(res, "read the repo");
+  if (made.status === 401) throw await ghFail(made, "make the repo");
+  const newUrl = `https://github.com/new?name=${encodeURIComponent(name)}&visibility=private`;
+  throw new Error(
+    `Couldn't make ${cfg.repo} (GitHub said ${made.status}). Make it yourself: ${newUrl}` +
+      (ghInstallUrl() ? `, then install the app on it: ${ghInstallUrl()}` : ""),
+  );
+}
+
 // The sync file and its sha (null when it doesn't exist yet).
 async function ghReadFile(cfg) {
   const res = await ghFetch(cfg, "GET", `${ghContentsUrl(cfg)}?ref=${encodeURIComponent(cfg.branch)}`);
+  // Sent on from an old name: pick up the new one before writing anywhere.
+  if (res.redirected) await ghGetRepo(cfg);
   if (res.status === 404) {
-    // No file yet, or no repo? Ask about the repo to tell them apart.
-    const repoRes = await ghFetch(cfg, "GET", `/repos/${cfg.repo}`);
-    if (!repoRes.ok) throw await ghFail(repoRes, "read the repo");
-    return { file: syncMerge.emptyFile(), sha: null, empty: (await repoRes.json()).size === 0 };
+    // No file yet, or no repo? Ask about the repo (making it if need be).
+    const repo = await ghGetRepo(cfg);
+    return { file: syncMerge.emptyFile(), sha: null, empty: repo.size === 0 };
   }
   if (!res.ok) throw await ghFail(res, "read the repo");
   const meta = await res.json();
@@ -199,10 +263,13 @@ async function readSharedSettings() {
   const d = await chrome.storage.local.get(GH_SHARED_KEYS);
   const out = {};
   for (const k of GH_SHARED_KEYS) if (d[k] !== undefined) out[k] = stripDeviceOnly(k, d[k]);
+  out[GH_INTERVAL_KEY] = await ghIntervalSetting();
   return out;
 }
 
-async function applySharedSettings(values) {
+async function applySharedSettings(incoming) {
+  const { [GH_INTERVAL_KEY]: interval, ...values } = incoming;
+  if (interval) await ghApplyInterval(interval);
   const keys = Object.keys(values);
   if (!keys.length) return;
   const current = await chrome.storage.local.get(keys);
@@ -392,9 +459,7 @@ function githubSync(mode = "sync", job = () => githubSyncOnce(mode)) {
 
 async function githubTest() {
   const cfg = ghCheckConfig(await ghFreshSettings());
-  const res = await ghFetch(cfg, "GET", `/repos/${cfg.repo}`);
-  if (!res.ok) throw await ghFail(res, "read the repo");
-  const repo = await res.json();
+  const repo = await ghGetRepo(cfg);
   await ghReadFile(cfg);
   return repo.private
     ? `Connected to ${repo.full_name} (private).`
@@ -499,7 +564,7 @@ async function ghSaveAuth(j) {
       expiresAt: j.expires_in ? Date.now() + j.expires_in * 1000 : null,
     },
   };
-  if (!cfg.repo && login) cfg.repo = `${login}/youtube-data`;
+  if (!cfg.repo && login) cfg.repo = `${login}/${GH_DEFAULT_REPO}`;
   // Signing in means you want sync: switch it on the first time.
   if (!before.auth) cfg.enabled = true;
   await chrome.storage.local.set({ [GH_SETTINGS_KEY]: cfg });
@@ -541,7 +606,7 @@ async function scheduleGithubSync() {
 
 async function autoGithubSync() {
   const cfg = await ghSettings();
-  if (cfg.enabled && cfg.repo && cfg.token) githubSync("sync");
+  if (cfg.enabled && cfg.repo && cfg.token) await githubSync("sync");
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -576,6 +641,8 @@ async function handleGithubMessage(request) {
         const allowed = ["enabled", "repo", "branch", "path", "intervalValue", "intervalUnit", "deviceName"];
         const cfg = { ...before };
         for (const k of allowed) if (request.settings && k in request.settings) cfg[k] = request.settings[k];
+        // A cleared repo field means the default one.
+        if (!String(cfg.repo || "").trim() && cfg.auth?.login) cfg.repo = `${cfg.auth.login}/${GH_DEFAULT_REPO}`;
         await chrome.storage.local.set({ [GH_SETTINGS_KEY]: cfg });
         await scheduleGithubSync();
         const ready = cfg.repo && cfg.token;
